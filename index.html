@@ -778,27 +778,67 @@
         </div>
         <div class="panel-body" style="display: grid; gap: 16px">
           <div id="sheetsModalFileNotice" class="notice notice-amber" style="display: none"></div>
-          <div id="sheetsModalGoogleBox"></div>
           <div id="sheetsConnectedSection" style="display: none; gap: 12px"></div>
-          <div id="sheetsSetupSection" style="display: grid; gap: 14px">
-            <div style="padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-muted); display: grid; gap: 10px">
-              <strong>Option A: Create New Google Sheet Database</strong>
-              <p class="muted" style="margin: 0">Creates a formatted 9-tab Tagumpay FishMart spreadsheet in your Google Drive and populates it after your confirmation.</p>
-              <form onsubmit="requestSheetCreate(event)" style="display: flex; gap: 8px; flex-wrap: wrap">
-                <input type="text" id="newSheetTitleInput" value="Tagumpay FishMart Database" required placeholder="Spreadsheet title" style="flex: 1; min-width: 200px" />
-                <button type="submit" id="createSheetBtn" class="btn btn-dark btn-sm">Create New Sheet</button>
-              </form>
-            </div>
 
-            <div style="padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-muted); display: grid; gap: 10px">
-              <strong>Option B: Connect Existing Google Sheet (URL or ID)</strong>
-              <p class="muted" style="margin: 0">Paste a shared Google Sheets link or Spreadsheet ID to inspect tabs and load live multi-device marketplace records.</p>
-              <form onsubmit="inspectAndConnectSheetLocal(event)" style="display: flex; gap: 8px; flex-wrap: wrap">
-                <input type="text" id="connectSheetUrlInput" required placeholder="https://docs.google.com/spreadsheets/d/... or Spreadsheet ID" style="flex: 1; min-width: 200px" />
-                <button type="submit" id="connectSheetBtn" class="btn btn-primary btn-sm">Connect &amp; Load</button>
-              </form>
+          <div id="sheetsBridgeSection" style="padding: 14px; border: 2px solid #99f6e4; border-radius: 10px; background: #ffffff; display: grid; gap: 10px">
+            <div>
+              <strong style="color: #0f766e">Recommended: Zero-Login Google Sheet Bridge (Works Everywhere)</strong>
+              <p class="muted" style="margin: 4px 0 0">
+                Paste your 1-time Google Sheet Web App URL (<code>.../exec</code>). Anyone on any phone or computer connects automatically with <strong>zero Google login required</strong>.
+              </p>
             </div>
+            <form onsubmit="connectBridgeSubmitLocal(event)" style="display: flex; gap: 8px; flex-wrap: wrap">
+              <input type="url" id="bridgeUrlInput" required placeholder="https://script.google.com/macros/s/.../exec" style="flex: 1; min-width: 220px" />
+              <button type="submit" id="connectBridgeBtn" class="btn btn-teal btn-sm">Connect Zero-Login Sheet</button>
+            </form>
+            <details id="bridgeGuideDetails" style="background: var(--surface-muted); border: 1px solid var(--border); border-radius: 8px; padding: 10px">
+              <summary style="cursor: pointer; font-size: 12px; font-weight: 700; color: #0f766e">
+                Show 1-Minute Google Sheet Script Setup &amp; Copy Code.gs
+              </summary>
+              <div style="margin-top: 10px; display: grid; gap: 8px; font-size: 12px">
+                <ol style="margin: 0; padding-left: 18px; display: grid; gap: 4px">
+                  <li>Open your Google Sheet (or <a href="https://sheets.new" target="_blank" rel="noopener noreferrer"><strong>sheets.new</strong></a>).</li>
+                  <li>Open <strong>Extensions &rarr; Apps Script</strong>, replace <code>Code.gs</code> with the code below, and Save.</li>
+                  <li>Click <strong>Deploy &rarr; New deployment &rarr; Web app</strong>. Set <strong>Execute as: Me</strong> and <strong>Who has access: Anyone</strong>.</li>
+                  <li>Copy the <code>.../exec</code> URL and paste it above.</li>
+                </ol>
+                <div style="display: flex; justify-content: space-between; align-items: center">
+                  <span class="mono muted" style="font-size: 11px">Code.gs (9 Tagumpay FishMart Tabs)</span>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="copyAppsScriptCodeLocal()">Copy Code.gs</button>
+                </div>
+                <pre id="bridgeCodePre" style="margin: 0; padding: 10px; background: #0f172a; color: #f8fafc; border-radius: 8px; font-size: 11px; overflow-x: auto; max-height: 180px"></pre>
+              </div>
+            </details>
           </div>
+
+          <details style="border: 1px solid var(--border); border-radius: 10px; background: var(--surface-muted); padding: 10px 14px">
+            <summary style="cursor: pointer; font-size: 12px; font-weight: 700">
+              Alternative: Personal Google Sign-In (OAuth) Setup
+            </summary>
+            <div style="display: grid; gap: 14px; margin-top: 12px">
+              <div id="sheetsModalGoogleBox"></div>
+              <div id="sheetsSetupSection" style="display: grid; gap: 14px">
+                <div style="padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #ffffff; display: grid; gap: 10px">
+                  <strong>Option A: Create New Google Sheet Database</strong>
+                  <p class="muted" style="margin: 0">Creates a formatted 9-tab Tagumpay FishMart spreadsheet in your Google Drive and populates it after your confirmation.</p>
+                  <form onsubmit="requestSheetCreate(event)" style="display: flex; gap: 8px; flex-wrap: wrap">
+                    <input type="text" id="newSheetTitleInput" value="Tagumpay FishMart Database" required placeholder="Spreadsheet title" style="flex: 1; min-width: 200px" />
+                    <button type="submit" id="createSheetBtn" class="btn btn-dark btn-sm">Create New Sheet</button>
+                  </form>
+                </div>
+
+                <div style="padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #ffffff; display: grid; gap: 10px">
+                  <strong>Option B: Connect Existing Google Sheet (URL or ID)</strong>
+                  <p class="muted" style="margin: 0">Paste a shared Google Sheets link or Spreadsheet ID to inspect tabs and load live multi-device marketplace records.</p>
+                  <form onsubmit="inspectAndConnectSheetLocal(event)" style="display: flex; gap: 8px; flex-wrap: wrap">
+                    <input type="text" id="connectSheetUrlInput" required placeholder="https://docs.google.com/spreadsheets/d/... or Spreadsheet ID" style="flex: 1; min-width: 200px" />
+                    <button type="submit" id="connectSheetBtn" class="btn btn-primary btn-sm">Connect &amp; Load</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </details>
+
           <div id="sheetsModalError" class="notice notice-danger" style="display: none"></div>
           <div id="sheetsModalSuccess" class="notice notice-teal" style="display: none"></div>
         </div>

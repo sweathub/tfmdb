@@ -7,6 +7,9 @@
 const STORAGE_KEY = 'tagumpay_fishmart_local_html_v2';
 const DEFAULT_DELIVERY_FEE = 85;
 const DEFAULT_COLD_CHAIN_FEE = 35;
+// Optional: Paste your deployed Google Apps Script Web App URL (.../exec) below
+// so anyone opening this HTML file connects to your Google Sheet automatically with zero login.
+const DEFAULT_GOOGLE_SHEETS_BRIDGE_URL = '';
 
 function makeQrSvgDataUri(label) {
   const safe = String(label).replace(/[<>&"']/g, '');
@@ -411,6 +414,9 @@ function saveState() {
   }
   if (sheetConfig && !isApplyingRemoteState) {
     hasPendingSheetChanges = true;
+    if (sheetConfig.mode === 'bridge' && sheetConfig.bridgeUrl && typeof scheduleBridgeAutoSyncLocal === 'function') {
+      scheduleBridgeAutoSyncLocal();
+    }
   }
   updateHeaderUser();
   if (typeof renderSheetBanner === 'function') {
@@ -439,8 +445,164 @@ let cameraStream = null;
 let stagedSellerPin = null;
 
 /* ---------- 3. ROLE NAVIGATION & UTILITIES ---------- */
+const DUMMY_EMAIL_DOMAINS_LOCAL = new Set([
+  'example.com',
+  'example.org',
+  'example.net',
+  'test.com',
+  'test.org',
+  'test.net',
+  'testing.com',
+  'dummy.com',
+  'fake.com',
+  'fakeemail.com',
+  'fakemail.com',
+  'noemail.com',
+  'none.com',
+  'null.com',
+  'asdf.com',
+  'qwerty.com',
+  '123.com',
+  'abc.com',
+  'xyz.com',
+  'temp.com',
+  'tempmail.com',
+  'temp-mail.org',
+  'mailinator.com',
+  'guerrillamail.com',
+  'guerrillamailblock.com',
+  '10minutemail.com',
+  'yopmail.com',
+  'trashmail.com',
+  'throwawaymail.com',
+  'dispostable.com',
+  'sharklasers.com',
+  'getnada.com',
+  'maildrop.cc',
+  'mintemail.com',
+  'mohmal.com',
+  'emailondeck.com',
+  'burnermail.io',
+  'localhost',
+]);
+
+const DUMMY_EMAIL_LOCAL_PARTS_LOCAL = new Set([
+  'test',
+  'test1',
+  'test123',
+  'testing',
+  'dummy',
+  'fake',
+  'fakeuser',
+  'sample',
+  'example',
+  'asdf',
+  'qwerty',
+  'abc',
+  'xyz',
+  '123',
+  '1234',
+  '12345',
+  '123456',
+  'noreply',
+  'no-reply',
+  'null',
+  'none',
+  'anonymous',
+  'anon',
+  'demo',
+  'placeholder',
+  'temp',
+  'spam',
+]);
+
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim());
+}
+
+function validateEmailNotDummyLocal(email) {
+  const trimmed = String(email || '').trim().toLowerCase();
+  if (!isValidEmail(trimmed)) {
+    return {
+      ok: false,
+      reason: 'Please enter a valid email address (e.g., name@gmail.com).',
+    };
+  }
+  const atIndex = trimmed.lastIndexOf('@');
+  const local = trimmed.slice(0, atIndex);
+  const domain = trimmed.slice(atIndex + 1);
+
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) || domain.includes('..')) {
+    return {
+      ok: false,
+      reason: 'Email domain format is invalid. Please use an active email address.',
+    };
+  }
+
+  if (
+    domain.endsWith('.local') ||
+    domain.endsWith('.test') ||
+    domain.endsWith('.invalid') ||
+    domain.endsWith('.example') ||
+    DUMMY_EMAIL_DOMAINS_LOCAL.has(domain)
+  ) {
+    return {
+      ok: false,
+      reason: `Dummy or disposable email domain (@${domain}) is not allowed. Use an active email address.`,
+    };
+  }
+
+  const localCore = local.split('+')[0];
+  if (DUMMY_EMAIL_LOCAL_PARTS_LOCAL.has(localCore) || /(.)\1{4,}/.test(localCore)) {
+    return {
+      ok: false,
+      reason: 'Dummy or test email names are not allowed. Please enter your real active email.',
+    };
+  }
+
+  return { ok: true };
+}
+
+async function verifyActiveEmailLocal(email) {
+  const basic = validateEmailNotDummyLocal(email);
+  if (!basic.ok) return basic;
+  const domain = String(email).trim().toLowerCase().split('@')[1];
+  if (!domain || typeof fetch !== 'function') return { ok: true };
+
+  try {
+    const res = await fetch(
+      `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=MX`,
+      { method: 'GET' }
+    );
+    if (!res.ok) return { ok: true };
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data.Status !== 'number') return { ok: true };
+    if (data.Status !== 0) {
+      return {
+        ok: false,
+        reason: `Email domain (@${domain}) does not exist or is not active.`,
+      };
+    }
+    const hasMx = Array.isArray(data.Answer) && data.Answer.some((a) => a.type === 15);
+    if (hasMx) return { ok: true };
+
+    const aRes = await fetch(
+      `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=A`,
+      { method: 'GET' }
+    );
+    if (aRes.ok) {
+      const aData = await aRes.json().catch(() => null);
+      const hasA = aData && aData.Status === 0 && Array.isArray(aData.Answer) && aData.Answer.length > 0;
+      if (hasA) return { ok: true };
+    }
+    return {
+      ok: false,
+      reason: `Email domain (@${domain}) has no active mail server to receive emails.`,
+    };
+  } catch (e) {
+    // Offline fallback keeps local dummy/format checks active
+    return { ok: true };
+  }
 }
 
 function isValidContactNumber(phone) {
@@ -684,18 +846,19 @@ function logoutToGuest() {
   showToast('Signed out to Guest Visitor mode.');
 }
 
-function handleAuthSubmit(e) {
+async function handleAuthSubmit(e) {
   e.preventDefault();
   const email = document.getElementById('authEmail').value.trim();
   const passwordEl = document.getElementById('authPassword');
   const password = passwordEl.value;
   const errEl = document.getElementById('authError');
   const okEl = document.getElementById('authSuccess');
+  const submitBtn = document.getElementById('authSubmitBtn');
   errEl.style.display = 'none';
   okEl.style.display = 'none';
 
   if (!isValidEmail(email)) {
-    errEl.textContent = 'Please enter a valid email address (e.g., name@domain.com).';
+    errEl.textContent = 'Please enter a valid email address (e.g., name@gmail.com).';
     errEl.style.display = 'block';
     return;
   }
@@ -728,6 +891,12 @@ function handleAuthSubmit(e) {
     switchTab(getDefaultTab(found.role));
     showToast(`Signed in as ${found.name} (${found.role}).`);
   } else {
+    const dummyCheck = validateEmailNotDummyLocal(email);
+    if (!dummyCheck.ok) {
+      errEl.textContent = dummyCheck.reason || 'Dummy or inactive emails are not allowed.';
+      errEl.style.display = 'block';
+      return;
+    }
     const role = document.getElementById('signupRole').value;
     const name = document.getElementById('signupName').value.trim();
     const phone = document.getElementById('signupPhone').value.trim();
@@ -742,42 +911,73 @@ function handleAuthSubmit(e) {
       errEl.style.display = 'block';
       return;
     }
-    if (state.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
-      errEl.textContent = 'Email already exists in localStorage.';
-      errEl.style.display = 'block';
-      return;
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Verifying Active Email...';
     }
-    const requiresApproval = role === 'buyer' || role === 'seller';
-    const newUser = {
-      id: 'usr_' + Date.now(),
-      name,
-      email,
-      phone,
-      password,
-      role,
-      locationLabel: loc,
-      lat: 14.5995,
-      lng: 120.9842,
-      registrationStatus: requiresApproval ? 'Pending' : 'Approved',
-    };
-    state.users.push(newUser);
-    passwordEl.value = '';
-    if (requiresApproval) {
-      addNotification('admin', `New ${role} Registration Pending`, `${name} (${email} · ${phone}) awaits Admin approval.`);
+    try {
+      const mxCheck = await verifyActiveEmailLocal(email);
+      if (!mxCheck.ok) {
+        errEl.textContent = mxCheck.reason || 'Email domain is not active or cannot receive emails.';
+        errEl.style.display = 'block';
+        return;
+      }
+
+      if (sheetConfig && sheetConfig.mode === 'bridge' && sheetConfig.bridgeUrl) {
+        await pullLatestFromSheetLocal(true);
+      }
+
+      const existingUser = state.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+      if (existingUser) {
+        if (existingUser.registrationStatus === 'Pending') {
+          errEl.textContent = 'This email address is already registered and awaiting Admin approval.';
+        } else if (existingUser.registrationStatus === 'Rejected') {
+          errEl.textContent = 'This email registration was previously rejected. Please contact an Admin.';
+        } else {
+          errEl.textContent = 'This email address is already registered and active. Please sign in instead.';
+        }
+        errEl.style.display = 'block';
+        return;
+      }
+
+      const requiresApproval = role === 'buyer' || role === 'seller';
+      const newUser = {
+        id: 'usr_' + Date.now(),
+        name,
+        email,
+        phone,
+        password,
+        role,
+        locationLabel: loc,
+        lat: 14.5995,
+        lng: 120.9842,
+        registrationStatus: requiresApproval ? 'Pending' : 'Approved',
+      };
+      state.users.push(newUser);
+      passwordEl.value = '';
+      if (requiresApproval) {
+        addNotification('admin', `New ${role} Registration Pending`, `${name} (${email} · ${phone}) awaits Admin approval.`);
+        saveState();
+        renderAll();
+        okEl.textContent = 'Registration submitted! An Admin must approve your account before you can sign in.';
+        okEl.style.display = 'block';
+        showToast('Registration submitted for Admin approval.');
+        return;
+      }
+      state.currentUserId = newUser.id;
+      resetTransientUiState();
       saveState();
-      renderAll();
-      okEl.textContent = 'Registration submitted! An Admin must approve your account before you can sign in.';
-      okEl.style.display = 'block';
-      showToast('Registration submitted for Admin approval.');
-      return;
+      closeAuthModal();
+      syncNavVisibility();
+      switchTab('admin');
+      showToast(`Created admin account for ${name}.`);
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
+      }
     }
-    state.currentUserId = newUser.id;
-    resetTransientUiState();
-    saveState();
-    closeAuthModal();
-    syncNavVisibility();
-    switchTab('admin');
-    showToast(`Created admin account for ${name}.`);
   }
 }
 
@@ -2807,7 +3007,13 @@ function handleUpdateProfile(e) {
     return;
   }
   if (!isValidEmail(email)) {
-    errEl.textContent = 'Please enter a valid email address (e.g., name@domain.com).';
+    errEl.textContent = 'Please enter a valid email address (e.g., name@gmail.com).';
+    errEl.style.display = 'block';
+    return;
+  }
+  const dummyCheck = validateEmailNotDummyLocal(email);
+  if (!dummyCheck.ok) {
+    errEl.textContent = dummyCheck.reason || 'Dummy or inactive emails are not allowed.';
     errEl.style.display = 'block';
     return;
   }
@@ -2817,7 +3023,7 @@ function handleUpdateProfile(e) {
     return;
   }
   if (state.users.some((u) => u.id !== user.id && u.email.toLowerCase() === email.toLowerCase())) {
-    errEl.textContent = 'That email address is already registered to another account.';
+    errEl.textContent = 'That email address is already registered and active on another account.';
     errEl.style.display = 'block';
     return;
   }
@@ -2945,9 +3151,103 @@ let firebaseAuthInstance = null;
 let gisLoadPromiseLocal = null;
 let sheetSyncBusy = false;
 let pendingSheetMutation = null;
+let bridgeAutoSyncTimer = null;
+
+const APPS_SCRIPT_BRIDGE_CODE = `// Tagumpay FishMart - Zero-Login Google Sheets Bridge
+// Paste inside your Google Sheet via: Extensions -> Apps Script
+// Deploy -> New deployment -> Web app -> Execute as: Me -> Who has access: Anyone
+
+const TABS = [
+  'Users',
+  'Categories',
+  'PriceLimits',
+  'Listings',
+  'Orders',
+  'Transactions',
+  'Notifications',
+  'Violations',
+  'SellerSettings',
+];
+
+function jsonOut(payload) {
+  return ContentService.createTextOutput(JSON.stringify(payload))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const valueRanges = TABS.map((name) => {
+      const sheet = ss.getSheetByName(name);
+      if (!sheet || sheet.getLastRow() === 0) {
+        return { range: name, values: [] };
+      }
+      return {
+        range: name,
+        values: sheet.getDataRange().getValues(),
+      };
+    });
+    return jsonOut({
+      ok: true,
+      spreadsheetId: ss.getId(),
+      title: ss.getName(),
+      url: ss.getUrl(),
+      valueRanges: valueRanges,
+    });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  }
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const items = Array.isArray(body.data) ? body.data : [];
+
+    items.forEach((item) => {
+      const rawRange = String(item.range || '');
+      const tabName = rawRange.split('!')[0].replace(/^'+|'+$/g, '').replace(/''/g, "'");
+      if (!tabName) return;
+      let sheet = ss.getSheetByName(tabName);
+      if (!sheet) {
+        sheet = ss.insertSheet(tabName);
+      }
+      sheet.clearContents();
+      const values = Array.isArray(item.values) ? item.values : [];
+      if (values.length > 0 && Array.isArray(values[0]) && values[0].length > 0) {
+        sheet.getRange(1, 1, values.length, values[0].length).setValues(values);
+      }
+    });
+
+    return jsonOut({
+      ok: true,
+      spreadsheetId: ss.getId(),
+      title: ss.getName(),
+      url: ss.getUrl(),
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}`;
 
 function isHttpProtocol() {
   return typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol);
+}
+
+function parseBridgeUrl(input) {
+  const trimmed = String(input || '').trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(
+    /^https:\/\/script\.google\.com\/macros\/s\/([a-zA-Z0-9_-]{10,200})\/exec(?:[/?#].*)?$/
+  );
+  if (!match) return null;
+  return `https://script.google.com/macros/s/${match[1]}/exec`;
 }
 
 function parseSpreadsheetId(input) {
@@ -2962,18 +3262,47 @@ function parseSpreadsheetId(input) {
 function loadSheetConfigLocal() {
   try {
     const urlParams = new URLSearchParams(window.location.search);
-    const urlSheetId = parseSpreadsheetId(urlParams.get('sheet') || '');
+    const urlBridge = parseBridgeUrl(urlParams.get('bridge') || '');
     const raw = localStorage.getItem(SHEET_CONFIG_KEY);
     const saved = raw ? JSON.parse(raw) : null;
+
+    if (urlBridge) {
+      if (saved && saved.mode === 'bridge' && saved.bridgeUrl === urlBridge) return saved;
+      return {
+        mode: 'bridge',
+        bridgeUrl: urlBridge,
+        spreadsheetId: 'bridge',
+        spreadsheetTitle: 'Shared Tagumpay FishMart Cloud Sheet',
+        spreadsheetUrl: '',
+      };
+    }
+
+    const urlSheetId = parseSpreadsheetId(urlParams.get('sheet') || '');
     if (urlSheetId) {
       if (saved && saved.spreadsheetId === urlSheetId) return saved;
       return {
+        mode: 'oauth',
         spreadsheetId: urlSheetId,
         spreadsheetTitle: 'Shared Tagumpay FishMart Sheet',
         spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${urlSheetId}/edit`,
       };
     }
-    return saved && saved.spreadsheetId ? saved : null;
+
+    if (saved && (saved.bridgeUrl || saved.spreadsheetId)) {
+      return saved;
+    }
+
+    const defaultBridge = parseBridgeUrl(DEFAULT_GOOGLE_SHEETS_BRIDGE_URL);
+    if (defaultBridge) {
+      return {
+        mode: 'bridge',
+        bridgeUrl: defaultBridge,
+        spreadsheetId: 'bridge',
+        spreadsheetTitle: 'Tagumpay FishMart Cloud Sheet',
+        spreadsheetUrl: '',
+      };
+    }
+    return null;
   } catch (e) {
     return null;
   }
@@ -3591,6 +3920,10 @@ async function readMarketplaceFromSheetLocal(spreadsheetId, preserveUserId) {
     rowsByTab.set(logicalTab, (vr && vr.values) || []);
   });
 
+  return hydrateStateFromRowsMapLocal(metadata, missingTabs, rowsByTab, preserveUserId);
+}
+
+function hydrateStateFromRowsMapLocal(metadata, missingTabs, rowsByTab, preserveUserId) {
   const usersObjs = sheetRowsToObjects(rowsByTab.get('Users'));
   const hasExistingData =
     usersObjs.length > 0 ||
@@ -3826,6 +4159,104 @@ async function writeMarketplaceToSheetLocal(spreadsheetId, targetState) {
   };
 }
 
+async function readMarketplaceFromBridgeLocal(bridgeUrl, preserveUserId) {
+  const safeUrl = parseBridgeUrl(bridgeUrl);
+  if (!safeUrl) {
+    throw new Error('Invalid Google Apps Script Web App URL. Must match https://script.google.com/macros/s/.../exec');
+  }
+  const res = await fetch(`${safeUrl}?action=read`, {
+    method: 'GET',
+    redirect: 'follow',
+  });
+  if (!res.ok) {
+    throw new Error(`Google Sheet bridge returned HTTP ${res.status}.`);
+  }
+  const json = await res.json().catch(() => null);
+  if (!json || json.ok === false) {
+    throw new Error((json && json.error) || 'Could not parse Google Sheet bridge response. Ensure Web App access is set to Anyone.');
+  }
+
+  const rowsByTab = new Map();
+  const presentTabs = [];
+  (json.valueRanges || []).forEach((vr) => {
+    const tabName = String((vr && vr.range) || '').split('!')[0].trim();
+    if (SHEET_TABS.includes(tabName)) {
+      rowsByTab.set(tabName, (vr && vr.values) || []);
+      presentTabs.push(tabName);
+    }
+  });
+  const missingTabs = SHEET_TABS.filter((tab) => !rowsByTab.has(tab));
+  const metadata = {
+    spreadsheetId: json.spreadsheetId || 'bridge',
+    spreadsheetUrl: json.url || '',
+    title: json.title || 'Tagumpay FishMart Cloud Sheet',
+    sheetTitles: presentTabs,
+  };
+  return hydrateStateFromRowsMapLocal(metadata, missingTabs, rowsByTab, preserveUserId);
+}
+
+async function writeMarketplaceToBridgeLocal(bridgeUrl, targetState) {
+  const safeUrl = parseBridgeUrl(bridgeUrl);
+  if (!safeUrl) {
+    throw new Error('Invalid Google Apps Script Web App URL. Must match https://script.google.com/macros/s/.../exec');
+  }
+  const payload = serializeMarketplaceToTabRangesLocal(targetState);
+  const res = await fetch(safeUrl, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: {
+      'Content-Type': 'text/plain;charset=utf-8',
+    },
+    body: JSON.stringify({
+      action: 'writeAll',
+      data: payload.data,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Google Sheet bridge write failed (HTTP ${res.status}).`);
+  }
+  const json = await res.json().catch(() => null);
+  if (!json || json.ok === false) {
+    throw new Error((json && json.error) || 'Google Sheet bridge failed to save records.');
+  }
+  return {
+    spreadsheetId: json.spreadsheetId || 'bridge',
+    spreadsheetUrl: json.url || '',
+    title: json.title || 'Tagumpay FishMart Cloud Sheet',
+    sheetTitles: [...SHEET_TABS],
+  };
+}
+
+function scheduleBridgeAutoSyncLocal() {
+  if (!sheetConfig || sheetConfig.mode !== 'bridge' || !sheetConfig.bridgeUrl) return;
+  clearTimeout(bridgeAutoSyncTimer);
+  bridgeAutoSyncTimer = setTimeout(async () => {
+    if (!sheetConfig || sheetConfig.mode !== 'bridge' || !sheetConfig.bridgeUrl || sheetSyncBusy || pendingSheetMutation || !hasPendingSheetChanges) {
+      return;
+    }
+    sheetSyncBusy = true;
+    renderSheetBanner();
+    try {
+      const meta = await writeMarketplaceToBridgeLocal(sheetConfig.bridgeUrl, state);
+      hasPendingSheetChanges = false;
+      saveSheetConfigLocal({
+        mode: 'bridge',
+        bridgeUrl: sheetConfig.bridgeUrl,
+        spreadsheetId: meta.spreadsheetId,
+        spreadsheetTitle: meta.title,
+        spreadsheetUrl: meta.spreadsheetUrl,
+        lastSyncedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      showToast(err && err.message ? `Auto-sync warning: ${err.message}` : 'Auto-sync to Google Sheet Bridge failed.');
+    } finally {
+      sheetSyncBusy = false;
+      renderSheetsModal();
+      renderSheetBanner();
+    }
+  }, 800);
+}
+
 function clearSheetsModalMessages() {
   const errEl = document.getElementById('sheetsModalError');
   const okEl = document.getElementById('sheetsModalSuccess');
@@ -3865,10 +4296,23 @@ function closeSheetsModal() {
   if (modal) modal.classList.remove('open');
 }
 
+function isBridgeConnectedLocal() {
+  return Boolean(sheetConfig && sheetConfig.mode === 'bridge' && sheetConfig.bridgeUrl);
+}
+
 function renderAuthGoogleBox() {
   const box = document.getElementById('authGoogleBox');
   if (!box) return;
-  if (googleAccessToken && googleUserProfile) {
+  if (isBridgeConnectedLocal()) {
+    box.innerHTML = `
+      <div class="notice notice-teal" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
+        <div>
+          <strong>Zero-Login Google Sheet Active:</strong> ${escapeHtml(sheetConfig.spreadsheetTitle)}<br/>
+          <span class="muted">Multi-device auto-sync is ON — no Google sign-in required.</span>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeAuthModal(); openSheetsModal();">Manage Sheet DB</button>
+      </div>`;
+  } else if (googleAccessToken && googleUserProfile) {
     box.innerHTML = `
       <div class="notice notice-teal" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
         <div>
@@ -3884,10 +4328,12 @@ function renderAuthGoogleBox() {
     box.innerHTML = `
       <div style="padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap">
         <div style="font-size:12px">
-          <strong>Multi-Device Google Sheets Sync</strong>
-          <div class="muted">${sheetConfig ? 'Sign in with Google to load & sync live marketplace orders.' : 'Sign in with Google to use Google Sheets as your cloud database.'}</div>
+          <strong>Multi-Device Google Sheets Database</strong>
+          <div class="muted">${sheetConfig ? 'Connect Zero-Login Bridge or sign in with Google to sync.' : 'Connect your Zero-Login Google Sheet Bridge once so everyone syncs automatically.'}</div>
         </div>
-        ${renderGoogleSignInButtonHtml('Sign in with Google')}
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-teal btn-sm" onclick="closeAuthModal(); openSheetsModal();">Zero-Login Setup</button>
+        </div>
       </div>`;
   }
 }
@@ -3900,22 +4346,26 @@ function renderSheetBanner() {
     return;
   }
   banner.style.display = 'block';
+  const bridgeActive = isBridgeConnectedLocal();
   const signedIn = Boolean(googleAccessToken);
-  const statusText = signedIn
-    ? (hasPendingSheetChanges ? 'Unsaved local changes ready to sync' : 'Synced · Multi-device live')
-    : 'Sign in with Google to pull & save live data';
+  const canOperate = bridgeActive || signedIn;
+  const statusText = bridgeActive
+    ? (hasPendingSheetChanges || sheetSyncBusy ? 'Auto-saving to Google Sheet...' : 'Zero-Login Multi-Device Auto-Sync ON')
+    : signedIn
+      ? (hasPendingSheetChanges ? 'Unsaved local changes ready to sync' : 'Synced · Multi-device live')
+      : 'Sign in with Google to pull & save live data';
 
   banner.innerHTML = `
     <div class="sheet-sync-banner-inner">
       <div>
-        <strong>Google Sheet DB:</strong> ${escapeHtml(sheetConfig.spreadsheetTitle)}
+        <strong>${bridgeActive ? 'Zero-Login Sheet DB:' : 'Google Sheet DB:'}</strong> ${escapeHtml(sheetConfig.spreadsheetTitle)}
         <span class="muted" style="margin-left:8px">${escapeHtml(statusText)}</span>
       </div>
       <div class="toolbar-group">
         ${
-          signedIn
+          canOperate
             ? `<button type="button" class="btn btn-outline btn-sm" onclick="pullLatestFromSheetLocal(false)" ${sheetSyncBusy ? 'disabled' : ''}>Pull Latest</button>
-               <button type="button" class="btn ${hasPendingSheetChanges ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="requestSheetSync()" ${sheetSyncBusy ? 'disabled' : ''}>Sync Changes to Sheet</button>`
+               ${hasPendingSheetChanges ? `<button type="button" class="btn btn-primary btn-sm" onclick="requestSheetSync()" ${sheetSyncBusy ? 'disabled' : ''}>Sync Now</button>` : ''}`
             : renderGoogleSignInButtonHtml('Sign in with Google')
         }
         <button type="button" class="btn btn-outline btn-sm" onclick="openSheetsModal()">Manage</button>
@@ -3928,13 +4378,25 @@ function renderSheetsModal() {
   const googleBox = document.getElementById('sheetsModalGoogleBox');
   const connectedSec = document.getElementById('sheetsConnectedSection');
   const setupSec = document.getElementById('sheetsSetupSection');
+  const bridgeInputEl = document.getElementById('bridgeUrlInput');
+  const bridgeCodePreEl = document.getElementById('bridgeCodePre');
+  const connectBridgeBtn = document.getElementById('connectBridgeBtn');
+
+  if (bridgeCodePreEl && !bridgeCodePreEl.textContent) {
+    bridgeCodePreEl.textContent = APPS_SCRIPT_BRIDGE_CODE;
+  }
+  if (bridgeInputEl && document.activeElement !== bridgeInputEl && sheetConfig && sheetConfig.bridgeUrl) {
+    bridgeInputEl.value = sheetConfig.bridgeUrl;
+  }
+  if (connectBridgeBtn) connectBridgeBtn.disabled = sheetSyncBusy;
+
   if (!googleBox || !connectedSec || !setupSec) return;
 
   if (fileNotice) {
     if (!isHttpProtocol()) {
       fileNotice.style.display = 'block';
       fileNotice.innerHTML =
-        '<strong>Browser Security Notice (file://):</strong> Google OAuth sign-in popups are blocked on local <code>file://</code> URLs. Open this page through a local HTTP server (e.g. VS Code Live Server or <code>http://localhost:3000/tagumpay-fishmart-local.html</code>) or web host to sync with Google Sheets. Offline <code>localStorage</code> continues to work normally.';
+        '<strong>Tip for local file:// mode:</strong> Use the <strong>Zero-Login Google Sheet Bridge</strong> below — it works without any Google sign-in popups! (Direct Google OAuth sign-in requires http://localhost or HTTPS.)';
     } else {
       fileNotice.style.display = 'none';
     }
@@ -3951,14 +4413,17 @@ function renderSheetsModal() {
       </div>`;
   } else {
     googleBox.innerHTML = `
-      <div style="padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap">
+      <div style="padding:14px; border:1px solid var(--border); border-radius:10px; background:#ffffff; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap">
         <div>
-          <strong>Step 1: Authenticate with Google</strong>
-          <div class="muted">Authorizes browser-only Google Sheets access in memory for this session.</div>
+          <strong>Authenticate with Google (OAuth)</strong>
+          <div class="muted">Optional if you want to create a new sheet or sync via personal login.</div>
         </div>
         ${renderGoogleSignInButtonHtml('Sign in with Google')}
       </div>`;
   }
+
+  const bridgeActive = isBridgeConnectedLocal();
+  const canOperate = bridgeActive || Boolean(googleAccessToken);
 
   if (sheetConfig) {
     connectedSec.style.display = 'grid';
@@ -3966,17 +4431,18 @@ function renderSheetsModal() {
       <div style="padding:14px; border:1px solid #99f6e4; border-radius:10px; background:#f0fdfa; display:grid; gap:10px">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap">
           <div>
-            <strong>Connected Sheet: ${escapeHtml(sheetConfig.spreadsheetTitle)}</strong>
-            <div class="muted mono" style="font-size:11px">ID: ${escapeHtml(sheetConfig.spreadsheetId)}</div>
+            <strong>${bridgeActive ? 'Zero-Login Connected Sheet (Auto-Sync ON):' : 'Connected Sheet:'} ${escapeHtml(sheetConfig.spreadsheetTitle)}</strong>
+            ${sheetConfig.spreadsheetId && sheetConfig.spreadsheetId !== 'bridge' ? `<div class="muted mono" style="font-size:11px">ID: ${escapeHtml(sheetConfig.spreadsheetId)}</div>` : ''}
+            ${bridgeActive && sheetConfig.bridgeUrl ? `<div class="muted mono" style="font-size:11px; word-break:break-all">Bridge: ${escapeHtml(sheetConfig.bridgeUrl)}</div>` : ''}
             ${sheetConfig.lastSyncedAt ? `<div class="muted" style="font-size:11px">Last synced: ${formatDateTimeSafe(sheetConfig.lastSyncedAt)}</div>` : ''}
           </div>
-          <a href="${escapeHtml(sheetConfig.spreadsheetUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Open in Google Sheets</a>
+          ${sheetConfig.spreadsheetUrl ? `<a href="${escapeHtml(sheetConfig.spreadsheetUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Open in Google Sheets</a>` : ''}
         </div>
         <div class="toolbar-group">
-          <button type="button" class="btn btn-outline btn-sm" onclick="pullLatestFromSheetLocal(false)" ${sheetSyncBusy || !googleAccessToken ? 'disabled' : ''}>Pull Latest Data</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="requestSheetSync()" ${sheetSyncBusy || !googleAccessToken ? 'disabled' : ''}>Sync Changes to Sheet</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="pullLatestFromSheetLocal(false)" ${sheetSyncBusy || !canOperate ? 'disabled' : ''}>Pull Latest Data</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="requestSheetSync()" ${sheetSyncBusy || !canOperate ? 'disabled' : ''}>Sync Changes to Sheet</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="copyMultiDeviceLinkLocal()">Copy Multi-Device Link</button>
-          <button type="button" class="btn btn-danger-soft btn-sm" onclick="requestSheetReset()" ${sheetSyncBusy || !googleAccessToken ? 'disabled' : ''}>Reset Sheet Data</button>
+          <button type="button" class="btn btn-danger-soft btn-sm" onclick="requestSheetReset()" ${sheetSyncBusy || !canOperate ? 'disabled' : ''}>Reset Sheet Data</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="disconnectSheetLocal()">Disconnect</button>
         </div>
       </div>`;
@@ -3989,6 +4455,72 @@ function renderSheetsModal() {
   const connectBtn = document.getElementById('connectSheetBtn');
   if (createBtn) createBtn.disabled = sheetSyncBusy || !googleAccessToken;
   if (connectBtn) connectBtn.disabled = sheetSyncBusy || !googleAccessToken;
+}
+
+function copyAppsScriptCodeLocal() {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(APPS_SCRIPT_BRIDGE_CODE)
+      .then(() => {
+        showSheetsModalSuccess('Copied Code.gs to clipboard!');
+        showToast('Copied Apps Script Code.gs to clipboard.');
+      })
+      .catch(() => showSheetsModalError('Could not copy automatically. Select the code inside the black box and press Ctrl+C.'));
+  } else {
+    showSheetsModalError('Clipboard unavailable. Select the code inside the black box and press Ctrl+C.');
+  }
+}
+
+async function connectBridgeSubmitLocal(e) {
+  e.preventDefault();
+  clearSheetsModalMessages();
+  const rawInput = (document.getElementById('bridgeUrlInput').value || '').trim();
+  const parsedBridge = parseBridgeUrl(rawInput);
+  if (!parsedBridge) {
+    showSheetsModalError('Enter a valid Google Apps Script Web App URL starting with https://script.google.com/macros/s/.../exec');
+    return;
+  }
+
+  sheetSyncBusy = true;
+  renderSheetsModal();
+  try {
+    const result = await readMarketplaceFromBridgeLocal(parsedBridge, state.currentUserId);
+    if (result.hasExistingData) {
+      isApplyingRemoteState = true;
+      state = result.hydratedState;
+      saveState();
+      isApplyingRemoteState = false;
+      hasPendingSheetChanges = false;
+      saveSheetConfigLocal({
+        mode: 'bridge',
+        bridgeUrl: parsedBridge,
+        spreadsheetId: result.metadata.spreadsheetId,
+        spreadsheetTitle: result.metadata.title,
+        spreadsheetUrl: result.metadata.spreadsheetUrl,
+        lastSyncedAt: new Date().toISOString(),
+      });
+      syncNavVisibility();
+      renderAll();
+      const msg = `Zero-Login Sheet Bridge connected to "${result.metadata.title}"! Multi-device auto-sync is ON.`;
+      showSheetsModalSuccess(msg);
+      showToast(msg);
+    } else {
+      openSheetConfirmModal({
+        type: 'initialize',
+        mode: 'bridge',
+        bridgeUrl: parsedBridge,
+        spreadsheetId: result.metadata.spreadsheetId,
+        title: 'Confirm Initializing Empty Google Sheet (Zero-Login)',
+        desc: `Connected to "${result.metadata.title}", which has no marketplace rows yet. Confirm to initialize all 9 marketplace database tabs.`,
+        metaHtml: `<strong>Bridge URL:</strong> <span class="mono">${escapeHtml(parsedBridge)}</span><br/><strong>Tabs to write:</strong> ${SHEET_TABS.join(', ')}`,
+      });
+    }
+  } catch (err) {
+    showSheetsModalError(err && err.message ? err.message : 'Unable to connect Zero-Login Sheet Bridge.');
+  } finally {
+    sheetSyncBusy = false;
+    renderSheetsModal();
+    renderSheetBanner();
+  }
 }
 
 function openSheetConfirmModal(mutation) {
@@ -4024,6 +4556,7 @@ async function confirmPendingSheetMutation() {
       const meta = await createSpreadsheetDatabaseLocal(mut.targetTitle);
       await writeMarketplaceToSheetLocal(meta.spreadsheetId, state);
       const nextCfg = {
+        mode: 'oauth',
         spreadsheetId: meta.spreadsheetId,
         spreadsheetTitle: meta.title,
         spreadsheetUrl: meta.spreadsheetUrl,
@@ -4035,10 +4568,17 @@ async function confirmPendingSheetMutation() {
       showSheetsModalSuccess(msg);
       showToast(msg);
     } else if (mut.type === 'initialize' || mut.type === 'sync') {
+      const useBridge = mut.mode === 'bridge' || isBridgeConnectedLocal();
+      const targetBridge = mut.bridgeUrl || (sheetConfig && sheetConfig.bridgeUrl);
       const targetId = mut.spreadsheetId || (sheetConfig && sheetConfig.spreadsheetId);
-      if (!targetId) throw new Error('No spreadsheet ID selected.');
-      const meta = await writeMarketplaceToSheetLocal(targetId, state);
+      if (!useBridge && !targetId) throw new Error('No spreadsheet ID selected.');
+
+      const meta = useBridge
+        ? await writeMarketplaceToBridgeLocal(targetBridge, state)
+        : await writeMarketplaceToSheetLocal(targetId, state);
       const nextCfg = {
+        mode: useBridge ? 'bridge' : 'oauth',
+        bridgeUrl: useBridge ? targetBridge : undefined,
         spreadsheetId: meta.spreadsheetId,
         spreadsheetTitle: meta.title,
         spreadsheetUrl: meta.spreadsheetUrl,
@@ -4053,10 +4593,14 @@ async function confirmPendingSheetMutation() {
       showSheetsModalSuccess(msg);
       showToast(msg);
     } else if (mut.type === 'reset') {
+      const useBridge = mut.mode === 'bridge' || isBridgeConnectedLocal();
+      const targetBridge = mut.bridgeUrl || (sheetConfig && sheetConfig.bridgeUrl);
       const targetId = mut.spreadsheetId || (sheetConfig && sheetConfig.spreadsheetId);
-      if (!targetId) throw new Error('No spreadsheet ID selected.');
+      if (!useBridge && !targetId) throw new Error('No spreadsheet ID selected.');
       const freshSeed = getSeedData();
-      const meta = await writeMarketplaceToSheetLocal(targetId, freshSeed);
+      const meta = useBridge
+        ? await writeMarketplaceToBridgeLocal(targetBridge, freshSeed)
+        : await writeMarketplaceToSheetLocal(targetId, freshSeed);
       isApplyingRemoteState = true;
       state = freshSeed;
       resetTransientUiState();
@@ -4064,6 +4608,8 @@ async function confirmPendingSheetMutation() {
       isApplyingRemoteState = false;
       hasPendingSheetChanges = false;
       saveSheetConfigLocal({
+        mode: useBridge ? 'bridge' : 'oauth',
+        bridgeUrl: useBridge ? targetBridge : undefined,
         spreadsheetId: meta.spreadsheetId,
         spreadsheetTitle: meta.title,
         spreadsheetUrl: meta.spreadsheetUrl,
@@ -4127,6 +4673,7 @@ async function inspectAndConnectSheetLocal(e) {
       isApplyingRemoteState = false;
       hasPendingSheetChanges = false;
       saveSheetConfigLocal({
+        mode: 'oauth',
         spreadsheetId: result.metadata.spreadsheetId,
         spreadsheetTitle: result.metadata.title,
         spreadsheetUrl: result.metadata.spreadsheetUrl,
@@ -4140,6 +4687,7 @@ async function inspectAndConnectSheetLocal(e) {
     } else {
       openSheetConfirmModal({
         type: 'initialize',
+        mode: 'oauth',
         spreadsheetId: result.metadata.spreadsheetId,
         title: 'Confirm Initializing Empty Google Sheet',
         desc: `Connected to "${result.metadata.title}", which has no marketplace rows yet. Confirm to create any missing tabs and populate starter data.`,
@@ -4156,13 +4704,16 @@ async function inspectAndConnectSheetLocal(e) {
 }
 
 async function pullLatestFromSheetLocal(silent) {
-  if (!sheetConfig || !googleAccessToken || sheetSyncBusy) return;
+  const bridgeActive = isBridgeConnectedLocal();
+  if (!sheetConfig || (!bridgeActive && !googleAccessToken) || sheetSyncBusy) return;
   sheetSyncBusy = true;
   if (!silent) clearSheetsModalMessages();
   renderSheetsModal();
   renderSheetBanner();
   try {
-    const result = await readMarketplaceFromSheetLocal(sheetConfig.spreadsheetId, state.currentUserId);
+    const result = bridgeActive
+      ? await readMarketplaceFromBridgeLocal(sheetConfig.bridgeUrl, state.currentUserId)
+      : await readMarketplaceFromSheetLocal(sheetConfig.spreadsheetId, state.currentUserId);
     if (result.hasExistingData) {
       isApplyingRemoteState = true;
       state = result.hydratedState;
@@ -4170,6 +4721,8 @@ async function pullLatestFromSheetLocal(silent) {
       isApplyingRemoteState = false;
       hasPendingSheetChanges = false;
       saveSheetConfigLocal({
+        mode: bridgeActive ? 'bridge' : 'oauth',
+        bridgeUrl: bridgeActive ? sheetConfig.bridgeUrl : undefined,
         spreadsheetId: result.metadata.spreadsheetId,
         spreadsheetTitle: result.metadata.title,
         spreadsheetUrl: result.metadata.spreadsheetUrl,
@@ -4199,31 +4752,38 @@ async function pullLatestFromSheetLocal(silent) {
 }
 
 function requestSheetSync() {
-  if (!sheetConfig || !googleAccessToken) {
+  const bridgeActive = isBridgeConnectedLocal();
+  if (!sheetConfig || (!bridgeActive && !googleAccessToken)) {
     openSheetsModal();
     return;
   }
   openSheetConfirmModal({
     type: 'sync',
+    mode: bridgeActive ? 'bridge' : 'oauth',
+    bridgeUrl: bridgeActive ? sheetConfig.bridgeUrl : undefined,
     spreadsheetId: sheetConfig.spreadsheetId,
     title: 'Confirm Sync to Google Sheet',
     desc: 'This updates all 9 marketplace tabs in your connected Google Sheet with your current local changes (users, listings, GPS orders, fees, QR gateways & alerts).',
-    metaHtml: `<strong>Spreadsheet:</strong> ${escapeHtml(sheetConfig.spreadsheetTitle)}<br/><strong>ID:</strong> <span class="mono">${escapeHtml(sheetConfig.spreadsheetId)}</span>`,
+    metaHtml: `<strong>Spreadsheet:</strong> ${escapeHtml(sheetConfig.spreadsheetTitle)}<br/><strong>Mode:</strong> ${bridgeActive ? 'Zero-Login Bridge' : escapeHtml(sheetConfig.spreadsheetId)}`,
   });
 }
 
 function requestSheetReset() {
-  if (!sheetConfig || !googleAccessToken) return;
+  const bridgeActive = isBridgeConnectedLocal();
+  if (!sheetConfig || (!bridgeActive && !googleAccessToken)) return;
   openSheetConfirmModal({
     type: 'reset',
+    mode: bridgeActive ? 'bridge' : 'oauth',
+    bridgeUrl: bridgeActive ? sheetConfig.bridgeUrl : undefined,
     spreadsheetId: sheetConfig.spreadsheetId,
     title: 'Confirm Resetting Google Sheet Data',
     desc: 'Warning: This overwrites all 9 tabs in the connected Google Sheet with fresh starter records.',
-    metaHtml: `<strong>Spreadsheet:</strong> ${escapeHtml(sheetConfig.spreadsheetTitle)}<br/><strong>ID:</strong> <span class="mono">${escapeHtml(sheetConfig.spreadsheetId)}</span>`,
+    metaHtml: `<strong>Spreadsheet:</strong> ${escapeHtml(sheetConfig.spreadsheetTitle)}`,
   });
 }
 
 function disconnectSheetLocal() {
+  clearTimeout(bridgeAutoSyncTimer);
   saveSheetConfigLocal(null);
   hasPendingSheetChanges = false;
   clearSheetsModalMessages();
@@ -4234,27 +4794,37 @@ function disconnectSheetLocal() {
 
 function copyMultiDeviceLinkLocal() {
   if (!sheetConfig) return;
-  const shareUrl = `${window.location.origin}${window.location.pathname}?sheet=${encodeURIComponent(sheetConfig.spreadsheetId)}`;
+  const shareUrl = isBridgeConnectedLocal()
+    ? `${window.location.origin}${window.location.pathname}?bridge=${encodeURIComponent(sheetConfig.bridgeUrl)}`
+    : `${window.location.origin}${window.location.pathname}?sheet=${encodeURIComponent(sheetConfig.spreadsheetId)}`;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(shareUrl)
-      .then(() => showToast('Multi-device ?sheet= link copied to clipboard.'))
+      .then(() => showToast('Multi-device link copied to clipboard.'))
       .catch(() => showSheetsModalSuccess('Share URL: ' + shareUrl));
   } else {
     showSheetsModalSuccess('Share URL: ' + shareUrl);
   }
 }
 
-// Initialize sheet config & start multi-device read-only pull polling (every 20s when clean)
+// Initialize sheet config & start multi-device pull polling (Zero-Login Bridge OR OAuth)
 sheetConfig = loadSheetConfigLocal();
-if (isHttpProtocol()) {
+if (isBridgeConnectedLocal()) {
+  pullLatestFromSheetLocal(true);
+} else if (isHttpProtocol()) {
   ensureGisLoadedLocal().catch(() => {});
   ensureFirebaseAuthLoaded().catch(() => {});
 }
 setInterval(() => {
-  if (sheetConfig && googleAccessToken && !hasPendingSheetChanges && !pendingSheetMutation && !sheetSyncBusy) {
+  if (
+    sheetConfig &&
+    (isBridgeConnectedLocal() || googleAccessToken) &&
+    !hasPendingSheetChanges &&
+    !pendingSheetMutation &&
+    !sheetSyncBusy
+  ) {
     pullLatestFromSheetLocal(true);
   }
-}, 20000);
+}, 15000);
 
 syncNavVisibility();
 renderAll();
