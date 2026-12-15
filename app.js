@@ -2934,6 +2934,7 @@ const FIREBASE_WEB_CONFIG = {
   authDomain: 'second-surf-xkpm1.firebaseapp.com',
   storageBucket: 'second-surf-xkpm1.firebasestorage.app',
   messagingSenderId: '1057901489805',
+  oAuthClientId: '1057901489805-v7kl7skhcafif0k25a0n22p3v65g8c68.apps.googleusercontent.com',
 };
 
 // Strict in-memory Google OAuth access token cache (never stored in localStorage or sessionStorage)
@@ -2941,6 +2942,7 @@ let googleAccessToken = null;
 let googleUserProfile = null;
 let firebaseAuthSdk = null;
 let firebaseAuthInstance = null;
+let gisLoadPromiseLocal = null;
 let sheetSyncBusy = false;
 let pendingSheetMutation = null;
 
@@ -3010,12 +3012,93 @@ function renderGoogleSignInButtonHtml(labelText) {
     </button>`;
 }
 
+function ensureGisLoadedLocal() {
+  if (!isHttpProtocol()) return Promise.resolve(false);
+  if (window.google && window.google.accounts && window.google.accounts.oauth2 && window.google.accounts.oauth2.initTokenClient) {
+    return Promise.resolve(true);
+  }
+  if (gisLoadPromiseLocal) return gisLoadPromiseLocal;
+
+  gisLoadPromiseLocal = new Promise((resolve) => {
+    const existing = document.querySelector('script[src^="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      const started = Date.now();
+      const poll = setInterval(() => {
+        if (window.google && window.google.accounts && window.google.accounts.oauth2 && window.google.accounts.oauth2.initTokenClient) {
+          clearInterval(poll);
+          resolve(true);
+        } else if (Date.now() - started > 5000) {
+          clearInterval(poll);
+          resolve(false);
+        }
+      }, 60);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () =>
+      resolve(Boolean(window.google && window.google.accounts && window.google.accounts.oauth2 && window.google.accounts.oauth2.initTokenClient));
+    script.onerror = () => resolve(false);
+    if (document.head) document.head.appendChild(script);
+    else resolve(false);
+  });
+  return gisLoadPromiseLocal;
+}
+
+function formatGoogleAuthErrorLocal(err) {
+  const host = (typeof window !== 'undefined' && window.location && window.location.hostname) || 'this domain';
+  const msg = (err && err.message) ? String(err.message) : String(err || '');
+  if (msg.includes('auth/unauthorized-domain')) {
+    return `This domain (${host}) is not listed in Firebase Authorized Domains. If running locally, open via http://localhost (instead of ${host}) or allowlist ${host} in Firebase Authentication & Google OAuth settings.`;
+  }
+  if (msg.includes('popup_closed') || msg.includes('auth/popup-closed-by-user')) {
+    return 'Google Sign-In popup was closed before completing.';
+  }
+  if (msg.includes('popup_failed_to_open') || msg.includes('auth/popup-blocked')) {
+    return 'Sign-in popup was blocked by your browser. Please allow pop-ups and click Sign in with Google again.';
+  }
+  return msg || 'Google Sign-In failed.';
+}
+
+function signInWithGisSyncLocal(clientId) {
+  return new Promise((resolve, reject) => {
+    const oauth2 = window.google && window.google.accounts && window.google.accounts.oauth2;
+    if (!oauth2 || !oauth2.initTokenClient) {
+      reject(new Error('Google Identity Services client is not ready yet.'));
+      return;
+    }
+    let settled = false;
+    const client = oauth2.initTokenClient({
+      client_id: clientId,
+      scope: 'https://www.googleapis.com/auth/spreadsheets',
+      callback: (resp) => {
+        if (settled) return;
+        settled = true;
+        if (!resp || resp.error || !resp.access_token) {
+          reject(new Error((resp && (resp.error_description || resp.error)) || 'Google Sheets permission was not granted.'));
+          return;
+        }
+        resolve(resp.access_token);
+      },
+      error_callback: (err) => {
+        if (settled) return;
+        settled = true;
+        reject(new Error(formatGoogleAuthErrorLocal((err && (err.message || err.type)) || 'Google OAuth error')));
+      },
+    });
+    client.requestAccessToken({ prompt: 'select_account' });
+  });
+}
+
 async function ensureFirebaseAuthLoaded() {
   if (!isHttpProtocol()) {
     throw new Error(
       'Google Sign-In popups require serving this HTML file via http://localhost (e.g. Live Server or Python HTTP server) or an HTTPS website. Local offline mode still works in file://.'
     );
   }
+  ensureGisLoadedLocal().catch(() => {});
   if (!firebaseAuthSdk || !firebaseAuthInstance) {
     const [appMod, authMod] = await Promise.all([
       import('https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js'),
@@ -3027,8 +3110,14 @@ async function ensureFirebaseAuthLoaded() {
     firebaseAuthInstance = authMod.getAuth(app);
     firebaseAuthSdk = authMod;
     authMod.onAuthStateChanged(firebaseAuthInstance, (fbUser) => {
-      if (!fbUser) {
-        googleAccessToken = null;
+      if (googleAccessToken) {
+        if (fbUser && (!googleUserProfile || !googleUserProfile.email)) {
+          googleUserProfile = {
+            displayName: fbUser.displayName || 'Google Sheets Account',
+            email: fbUser.email || '',
+          };
+        }
+      } else if (!fbUser) {
         googleUserProfile = null;
       } else if (!googleUserProfile) {
         googleUserProfile = {
@@ -3046,21 +3135,51 @@ async function ensureFirebaseAuthLoaded() {
 
 async function signInWithGoogleLocal() {
   clearSheetsModalMessages();
+  if (!isHttpProtocol()) {
+    const msg = 'Google Sign-In popups require serving this HTML file via http://localhost (e.g. Live Server or Python HTTP server) or an HTTPS website. Local offline mode still works in file://.';
+    showSheetsModalError(msg);
+    showToast(msg);
+    return;
+  }
+
   try {
-    const { auth, sdk } = await ensureFirebaseAuthLoaded();
-    const provider = new sdk.GoogleAuthProvider();
-    provider.addScope('https://www.googleapis.com/auth/spreadsheets');
-    provider.setCustomParameters({ prompt: 'consent select_account' });
-    const result = await sdk.signInWithPopup(auth, provider);
-    const credential = sdk.GoogleAuthProvider.credentialFromResult(result);
-    if (!credential || !credential.accessToken) {
-      throw new Error('Google Sheets access permission was not granted. Please accept the Google Sheets scope.');
+    let token = null;
+    let profile = null;
+    const clientId = FIREBASE_WEB_CONFIG.oAuthClientId;
+
+    // Prefer direct Google Identity Services token flow when oAuthClientId is configured
+    // (bypasses Firebase auth/unauthorized-domain errors).
+    if (clientId && window.google && window.google.accounts && window.google.accounts.oauth2 && window.google.accounts.oauth2.initTokenClient) {
+      token = await signInWithGisSyncLocal(clientId);
+      const fbUser = firebaseAuthInstance && firebaseAuthInstance.currentUser;
+      profile = fbUser
+        ? { displayName: fbUser.displayName || 'Google Sheets Account', email: fbUser.email || '' }
+        : { displayName: 'Google Sheets Account', email: '' };
+    } else if (clientId && await ensureGisLoadedLocal()) {
+      token = await signInWithGisSyncLocal(clientId);
+      const fbUser = firebaseAuthInstance && firebaseAuthInstance.currentUser;
+      profile = fbUser
+        ? { displayName: fbUser.displayName || 'Google Sheets Account', email: fbUser.email || '' }
+        : { displayName: 'Google Sheets Account', email: '' };
+    } else {
+      const { auth, sdk } = await ensureFirebaseAuthLoaded();
+      const provider = new sdk.GoogleAuthProvider();
+      provider.addScope('https://www.googleapis.com/auth/spreadsheets');
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const result = await sdk.signInWithPopup(auth, provider);
+      const credential = sdk.GoogleAuthProvider.credentialFromResult(result);
+      if (!credential || !credential.accessToken) {
+        throw new Error('Google Sheets access permission was not granted. Please accept the Google Sheets scope.');
+      }
+      token = credential.accessToken;
+      profile = {
+        displayName: result.user.displayName || 'Google User',
+        email: result.user.email || '',
+      };
     }
-    googleAccessToken = credential.accessToken;
-    googleUserProfile = {
-      displayName: result.user.displayName || 'Google User',
-      email: result.user.email || '',
-    };
+
+    googleAccessToken = token;
+    googleUserProfile = profile;
     renderAuthGoogleBox();
     renderSheetsModal();
     renderSheetBanner();
@@ -3069,15 +3188,23 @@ async function signInWithGoogleLocal() {
       await pullLatestFromSheetLocal(true);
     }
   } catch (err) {
-    const msg = err && err.message ? err.message : 'Google Sign-In failed.';
+    const msg = formatGoogleAuthErrorLocal(err);
     showSheetsModalError(msg);
     showToast(msg);
   }
 }
 
 async function logoutGoogleLocal() {
+  const tokenToRevoke = googleAccessToken;
   googleAccessToken = null;
   googleUserProfile = null;
+  if (tokenToRevoke && window.google && window.google.accounts && window.google.accounts.oauth2 && window.google.accounts.oauth2.revoke) {
+    try {
+      window.google.accounts.oauth2.revoke(tokenToRevoke, () => {});
+    } catch (e) {
+      // Ignore revoke error
+    }
+  }
   try {
     if (firebaseAuthSdk && firebaseAuthInstance) {
       await firebaseAuthSdk.signOut(firebaseAuthInstance);
@@ -4120,6 +4247,7 @@ function copyMultiDeviceLinkLocal() {
 // Initialize sheet config & start multi-device read-only pull polling (every 20s when clean)
 sheetConfig = loadSheetConfigLocal();
 if (isHttpProtocol()) {
+  ensureGisLoadedLocal().catch(() => {});
   ensureFirebaseAuthLoaded().catch(() => {});
 }
 setInterval(() => {
