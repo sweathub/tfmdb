@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tagumpay FishMart — Local HTML Fish Marketplace</title>
+    <!-- Pure CSS file (runs directly in any browser without build tools or extensions) -->
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- ====================================================================
+         1. TOP NAVIGATION BAR (Role-Scoped Links | Brand | Auth Action)
+         ==================================================================== -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button type="button" class="brand" onclick="navigateHome()">
+          Tagumpay FishMart
+        </button>
+
+        <nav class="nav-links" aria-label="Main Navigation">
+          <button type="button" class="nav-btn active" data-tab="marketplace" onclick="switchTab('marketplace')">
+            Marketplace
+          </button>
+          <button type="button" class="nav-btn" data-tab="seller" onclick="switchTab('seller')">
+            Seller Hub
+          </button>
+          <button type="button" class="nav-btn" data-tab="admin" onclick="switchTab('admin')">
+            Regulator
+          </button>
+          <button type="button" class="nav-btn" data-tab="orders" onclick="switchTab('orders')">
+            Orders &amp; GPS
+          </button>
+          <button type="button" class="nav-btn" data-tab="profile" onclick="switchTab('profile')">
+            Profile
+          </button>
+          <button type="button" class="nav-btn" data-tab="flowchart" onclick="switchTab('flowchart')">
+            Flowchart
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" id="topSheetBtn" class="btn btn-outline btn-sm" onclick="openSheetsModal()">
+            Google Sheet
+          </button>
+          <button type="button" id="topAuthBtn" class="btn btn-primary" onclick="openAuthModal()">
+            Login / Sign Up
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="sheetSyncBanner" class="sheet-sync-banner" style="display: none"></div>
+
+    <main class="container">
+      <!-- ==================================================================
+           TAB 1: MARKETPLACE (Buyer & Unregistered Guest Visitor View)
+           ================================================================== -->
+      <section id="tab-marketplace">
+        <div class="toolbar">
+          <div class="toolbar-group" style="flex: 1">
+            <input
+              type="search"
+              id="searchInput"
+              placeholder="Search fish, seller, or port..."
+              oninput="renderMarketplace()"
+              style="max-width: 280px"
+            />
+            <div class="segmented" id="categoryButtons"></div>
+          </div>
+
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-outline btn-sm" onclick="openPhotoInspector()">
+              Inspect Fish Photo
+            </button>
+            <button type="button" id="roleBadgeBtn" class="btn btn-outline btn-sm" onclick="openAuthModal()">
+              Guest Visitor (localStorage)
+            </button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <span class="muted" style="color: #0f766e; font-weight: 700">
+                Direct Port-to-Table Fish E-Commerce · Multi-Device Google Sheets DB &amp; Browser localStorage
+              </span>
+              <h1>Fresh daily fish catch with regulated prices and GPS monitoring</h1>
+              <p class="muted" style="font-size: 14px; margin-bottom: 20px">
+                Unregistered visitors can browse the dashboard immediately. Sign up or log in as Buyer, Seller, or Admin to place orders, post listings, manage fees and QR payments, regulate prices, and monitor deliveries.
+              </p>
+              <div class="toolbar-group">
+                <a href="#catalogSection" class="btn btn-primary">Browse Available Fish</a>
+                <button type="button" class="btn btn-outline" onclick="switchTab('orders')">
+                  Track GPS Orders
+                </button>
+              </div>
+            </div>
+            <div class="hero-media">
+              <img src="./images/hero.jpg" alt="Fresh coastal fish display on ice" />
+            </div>
+          </div>
+
+          <div class="kpi-strip" id="heroKpis"></div>
+        </div>
+
+        <div id="catalogSection">
+          <div style="margin-bottom: 14px">
+            <h2>Available Fish &amp; Harbor Sellers</h2>
+            <p class="muted" id="catalogCountText"></p>
+          </div>
+          <div class="catalog-grid" id="catalogGrid"></div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           TAB 2: ORDERS, PAYMENT CONFIRMATION & GPS MONITORING
+           ================================================================== -->
+      <section id="tab-orders" style="display: none">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px">
+          <div>
+            <h1>Orders, Confirmation &amp; GPS Monitoring</h1>
+            <p class="muted" id="ordersGpsSubtitle">
+              View-only delivery hop monitor and transaction records
+            </p>
+          </div>
+
+          <div class="toolbar-group">
+            <select id="buyerOrderDropdown" onchange="handleOrderDropdownChange(this.value)" style="width: auto; min-width: 220px"></select>
+            <div class="segmented">
+              <button type="button" class="seg-btn active" onclick="setOrderFilter('All', this)">All</button>
+              <button type="button" class="seg-btn" onclick="setOrderFilter('Pending', this)">Pending</button>
+              <button type="button" class="seg-btn" onclick="setOrderFilter('Active', this)">Active</button>
+              <button type="button" class="seg-btn" onclick="setOrderFilter('Completed', this)">Completed</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="split-2">
+          <div id="ordersListContainer"></div>
+          <div id="gpsMonitorContainer"></div>
+        </div>
+
+        <div class="panel" style="margin-top: 24px">
+          <div class="panel-header">
+            <div>
+              <h3>Saved Transaction Records</h3>
+              <p class="muted">Stores order ID, quantity, total amount, location/GPS, and timestamp</p>
+            </div>
+            <div class="toolbar-group">
+              <select id="txnDropdown" onchange="handleTxnDropdownChange(this.value)" style="width: auto; min-width: 220px"></select>
+              <button type="button" class="btn btn-outline btn-sm" onclick="exportTransactionsCsv()">
+                Export CSV
+              </button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Record / Order</th>
+                  <th>Fish Catch</th>
+                  <th class="text-right">Qty</th>
+                  <th class="text-right">Total Amount</th>
+                  <th>Location &amp; GPS</th>
+                  <th>Payment Status</th>
+                  <th class="text-right">Timestamp</th>
+                </tr>
+              </thead>
+              <tbody id="transactionsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           TAB 3: SELLER HUB (Fees, Camera/File Photo, QR Gateways, GPS Pin)
+           ================================================================== -->
+      <section id="tab-seller" style="display: none">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px">
+          <div>
+            <h1>Seller Hub — Catch Inventory, Fees, QR Payments &amp; Live GPS</h1>
+            <p class="muted" id="sellerSubtitle">Post fish, edit fees, manage E-Wallet/Bank QR gateways, and pin live GPS to update order status</p>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-outline btn-sm" onclick="openPhotoInspector()">
+              Inspect Catch Photo
+            </button>
+          </div>
+        </div>
+
+        <div class="split-2">
+          <div>
+            <!-- Post or Edit Fish Form -->
+            <form class="panel" onsubmit="handleCreateOrUpdateListing(event)">
+              <div class="panel-header">
+                <h3 id="sellerFormHeading">Post Available Fish</h3>
+                <button type="button" id="cancelEditListingBtn" class="btn btn-outline btn-sm" style="display: none" onclick="cancelEditListing()">
+                  Cancel Edit
+                </button>
+              </div>
+              <div class="panel-body" style="display: grid; gap: 12px">
+                <div>
+                  <label>Upload Fish Photo (Choose File or Use Device Camera)</label>
+                  <div class="toolbar-group" style="margin-bottom: 8px">
+                    <label for="sellerPhotoFile" class="btn btn-outline btn-sm" style="margin: 0; cursor: pointer">
+                      Choose File
+                    </label>
+                    <input type="file" id="sellerPhotoFile" accept="image/*" style="display: none" onchange="handleSellerPhotoUpload(event)" />
+                    <button type="button" class="btn btn-teal btn-sm" onclick="startSellerCamera()">
+                      Use Device Camera
+                    </button>
+                  </div>
+                  <div id="cameraBox" style="display: none; margin-bottom: 8px">
+                    <video id="cameraVideo" autoplay playsinline style="width: 100%; max-height: 200px; border-radius: 8px; background: #0f172a"></video>
+                    <div class="toolbar-group" style="margin-top: 6px">
+                      <button type="button" class="btn btn-primary btn-sm" onclick="captureCameraPhoto()">Take Catch Photo</button>
+                      <button type="button" class="btn btn-outline btn-sm" onclick="stopSellerCamera()">Close Camera</button>
+                    </div>
+                  </div>
+                  <img id="sellerPhotoPreview" alt="Catch Preview" style="display: none; width: 100%; height: 150px; object-fit: cover; border-radius: 8px" />
+                </div>
+
+                <div>
+                  <label for="sellerTitle">Fish Listing Title</label>
+                  <input type="text" id="sellerTitle" required placeholder="e.g., Fresh Dagupan Bangus" />
+                </div>
+
+                <div class="form-grid-2">
+                  <div>
+                    <label for="sellerSpecies">Regulated Species</label>
+                    <select id="sellerSpecies" onchange="updateSellerComplianceHint()"></select>
+                  </div>
+                  <div>
+                    <label for="sellerGrade">Freshness Grade</label>
+                    <input type="text" id="sellerGrade" value="Grade A (Prime)" />
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div>
+                    <label for="sellerPrice">Price per kg (₱)</label>
+                    <input type="number" id="sellerPrice" min="1" value="195" oninput="updateSellerComplianceHint()" />
+                  </div>
+                  <div>
+                    <label for="sellerStock">Quantity Available (kg)</label>
+                    <input type="number" id="sellerStock" min="1" value="40" />
+                  </div>
+                </div>
+
+                <div id="sellerComplianceHint" class="notice notice-teal"></div>
+
+                <div>
+                  <label for="sellerDesc">Catch Description</label>
+                  <textarea id="sellerDesc" rows="2" placeholder="Landing port, ice packing details..."></textarea>
+                </div>
+
+                <button type="submit" id="sellerSubmitBtn" class="btn btn-primary">Publish Fish Listing</button>
+              </div>
+            </form>
+
+            <!-- Seller Delivery & Cold-Chain Ice Fees -->
+            <form class="panel" onsubmit="handleSaveSellerFees(event)">
+              <div class="panel-header">
+                <h3>Delivery Fee &amp; Cold-Chain Ice Fee</h3>
+              </div>
+              <div class="panel-body" style="display: grid; gap: 12px">
+                <div class="form-grid-2">
+                  <div>
+                    <label for="sellerDeliveryFeeInput">Delivery Fee (₱)</label>
+                    <input type="number" id="sellerDeliveryFeeInput" min="0" value="85" />
+                  </div>
+                  <div>
+                    <label for="sellerColdChainFeeInput">Cold-Chain Ice Fee (₱)</label>
+                    <input type="number" id="sellerColdChainFeeInput" min="0" value="35" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-dark btn-sm" style="width: fit-content">Save Seller Fees</button>
+              </div>
+            </form>
+
+            <!-- Online Payment Gateway Setup (E-Wallet / Bank + QR + Instructions) -->
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Online Payment Gateway (E-Wallet &amp; Bank QR)</h3>
+              </div>
+              <div class="panel-body" style="display: grid; gap: 12px">
+                <div id="sellerGatewaysList"></div>
+                <form onsubmit="handleAddPaymentGateway(event)" style="display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border)">
+                  <div class="form-grid-2">
+                    <div>
+                      <label for="gwType">Channel Type</label>
+                      <select id="gwType">
+                        <option value="E-Wallet">E-Wallet (GCash / Maya)</option>
+                        <option value="Bank">Bank Transfer</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="gwProvider">Provider Name</label>
+                      <input type="text" id="gwProvider" required placeholder="e.g., GCash or BPI" />
+                    </div>
+                  </div>
+                  <div class="form-grid-2">
+                    <div>
+                      <label for="gwAcctName">Account Name</label>
+                      <input type="text" id="gwAcctName" required placeholder="Account holder name" />
+                    </div>
+                    <div>
+                      <label for="gwAcctNumber">Account / Mobile Number</label>
+                      <input type="text" id="gwAcctNumber" required placeholder="0917-000-0000" />
+                    </div>
+                  </div>
+                  <div>
+                    <label for="gwQrFile">Upload QR Code Image</label>
+                    <input type="file" id="gwQrFile" accept="image/*" onchange="handleGatewayQrUpload(event)" />
+                  </div>
+                  <div>
+                    <label for="gwInstructions">Payment Instructions for Buyer</label>
+                    <textarea id="gwInstructions" rows="2" placeholder="Scan QR code, pay exact amount, and click Yes — Payment Confirmed."></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-teal btn-sm" style="width: fit-content">Add Payment Channel</button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <!-- Seller Incoming Orders (with Dropdown) -->
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Manage Incoming Orders</h3>
+                <select id="sellerOrderDropdown" onchange="handleSellerOrderDropdown(this.value)" style="width: auto; min-width: 210px"></select>
+              </div>
+              <div class="panel-body" id="sellerOrdersContainer"></div>
+            </div>
+
+            <!-- Seller Live GPS Monitor (Pin & Update Status) -->
+            <div id="sellerGpsMonitorContainer"></div>
+
+            <!-- My Catch Inventory (with Dropdown + Edit/Remove) -->
+            <div class="panel">
+              <div class="panel-header">
+                <h3>My Catch Inventory</h3>
+                <select id="sellerInventoryDropdown" onchange="handleSellerInventoryDropdown(this.value)" style="width: auto; min-width: 210px"></select>
+              </div>
+              <div class="panel-body" id="sellerInventoryContainer"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           TAB 4: ADMIN / REGULATOR (Approvals, Dropdowns, Caps, Violations)
+           ================================================================== -->
+      <section id="tab-admin" style="display: none">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px">
+          <div>
+            <h1>Admin &amp; Price Regulator Console</h1>
+            <p class="muted">Approve registrations, manage Buyers &amp; Sellers, add categories/species, regulate price limits, and manage violations</p>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-outline btn-sm" onclick="exportRegulatorCsv()">
+              Export Regulatory Report CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="kpi-strip" id="adminKpis"></div>
+        </div>
+
+        <!-- Account Registration Approvals & Seller/Buyer Dropdown Management -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Account Registrations &amp; Seller / Buyer Directory</h3>
+              <p class="muted">Approve or reject new registrations and remove Seller or Buyer accounts</p>
+            </div>
+            <div class="toolbar-group">
+              <select id="adminSellerDropdown" onchange="renderAdmin()" style="width: auto; min-width: 190px"></select>
+              <select id="adminBuyerDropdown" onchange="renderAdmin()" style="width: auto; min-width: 190px"></select>
+            </div>
+          </div>
+          <div class="panel-body" id="adminAccountsContainer"></div>
+        </div>
+
+        <div class="split-2">
+          <div>
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>7-Day Listed Fish Price Trends (₱/kg)</h3>
+                  <p class="muted">Compares Bangus &amp; Galunggong averages against ₱200/kg cap</p>
+                </div>
+              </div>
+              <div class="panel-body" id="adminTrendsChart"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Aggregated Sales Volume per Fish Species</h3>
+                  <p class="muted">Confirmed sales volume across all sellers</p>
+                </div>
+              </div>
+              <div class="panel-body" id="adminSalesBySpeciesChart"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Violations &amp; Suspicious Activities</h3>
+            </div>
+            <div class="panel-body" id="adminViolationsContainer"></div>
+          </div>
+        </div>
+
+        <!-- Regulate & Update Price Limits + Manual Category & Species Addition -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Regulate &amp; Update Price Limits</h3>
+              <p class="muted">Add custom categories or species, search, remove, or filter with dropdown lists</p>
+            </div>
+            <div class="toolbar-group">
+              <input
+                type="search"
+                id="adminLimitSearch"
+                placeholder="Search species or category..."
+                oninput="renderAdmin()"
+                style="max-width: 210px"
+              />
+              <select id="adminCatFilter" onchange="renderAdmin()" style="width: auto; min-width: 170px"></select>
+              <select id="adminSpeciesFilter" onchange="renderAdmin()" style="width: auto; min-width: 190px"></select>
+            </div>
+          </div>
+
+          <div class="panel-body" style="border-bottom: 1px solid var(--border); background: var(--surface-muted); display: grid; gap: 12px">
+            <form onsubmit="handleAdminAddCategory(event)" class="toolbar-group">
+              <input type="text" id="adminNewCategoryInput" required placeholder="New Category (e.g., Dried &amp; Smoked Fish)" style="max-width: 280px" />
+              <button type="submit" class="btn btn-outline btn-sm">Add Category</button>
+            </form>
+
+            <form onsubmit="handleAdminAddSpecies(event)" class="form-grid-3" style="align-items: end">
+              <div>
+                <label for="adminNewSpeciesName">New Species Name</label>
+                <input type="text" id="adminNewSpeciesName" required placeholder="e.g., Skipjack Tuna (Gulyasan)" />
+              </div>
+              <div>
+                <label for="adminNewSpeciesCat">Category</label>
+                <select id="adminNewSpeciesCat"></select>
+              </div>
+              <div class="toolbar-group">
+                <input type="number" id="adminNewSpeciesMin" min="1" value="150" placeholder="Min ₱" style="width: 90px" />
+                <input type="number" id="adminNewSpeciesMax" min="1" value="240" placeholder="Max ₱" style="width: 90px" />
+                <button type="submit" class="btn btn-primary btn-sm">Add Species</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Species</th>
+                  <th>Category</th>
+                  <th>Min Floor (₱/kg)</th>
+                  <th>Max Ceiling (₱/kg)</th>
+                  <th class="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="priceLimitsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Seller Orders, Sales &amp; Inventory Report</h3>
+              <p class="muted">Search harbor sellers or remove seller accounts</p>
+            </div>
+            <div class="toolbar-group">
+              <input
+                type="search"
+                id="adminReportSearch"
+                placeholder="Search seller or location..."
+                oninput="renderAdmin()"
+                style="max-width: 230px"
+              />
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Seller</th>
+                  <th>Location</th>
+                  <th class="text-right">Listings</th>
+                  <th class="text-right">Stock (kg)</th>
+                  <th class="text-right">Orders</th>
+                  <th class="text-right">Confirmed Sales</th>
+                  <th class="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="adminReportTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Admin All Marketplace Orders & Live GPS Track Delivery Monitor -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>All Marketplace Orders &amp; GPS Track Delivery Location</h3>
+              <p class="muted">Inspect every Buyer and Seller order across the platform along with live GPS waypoints and delivery tracking</p>
+            </div>
+            <div class="toolbar-group">
+              <input
+                type="search"
+                id="adminOrderSearch"
+                placeholder="Search order ID, buyer, seller, or fish..."
+                oninput="renderAdmin()"
+                style="max-width: 240px"
+              />
+              <select id="adminOrderStatusFilter" onchange="renderAdmin()" style="width: auto; min-width: 170px">
+                <option value="All">All Order Statuses</option>
+                <option value="Pending Payment">Pending Payment</option>
+                <option value="Confirmed">Confirmed</option>
+                <option value="Preparing">Preparing</option>
+                <option value="In Transit">In Transit</option>
+                <option value="Delivered">Delivered</option>
+                <option value="Cancelled">Cancelled</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="split-2">
+              <div id="adminOrdersListContainer"></div>
+              <div id="adminGpsMonitorContainer"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           TAB 4.5: USER PROFILE & NOTIFICATIONS (Buyer, Seller, Admin)
+           ================================================================== -->
+      <section id="tab-profile" style="display: none">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px">
+          <div>
+            <h1>My Profile &amp; Notifications</h1>
+            <p class="muted">Update your name, valid email address, and contact number, and review order &amp; delivery notifications</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Account Details</h3>
+              <p class="muted" id="profileMeta">Manage your registered profile information</p>
+            </div>
+          </div>
+          <div class="panel-body">
+            <form onsubmit="handleUpdateProfile(event)" style="display: grid; gap: 14px">
+              <div class="form-grid-3">
+                <div>
+                  <label for="profileName">Full Name or Store Name</label>
+                  <input type="text" id="profileName" required placeholder="e.g., Maria Santos" />
+                </div>
+                <div>
+                  <label for="profileEmail">Valid Email Address</label>
+                  <input type="email" id="profileEmail" required placeholder="you@example.com" />
+                </div>
+                <div>
+                  <label for="profilePhone">Contact Number</label>
+                  <input type="tel" id="profilePhone" required placeholder="+63 917 555 0184" />
+                </div>
+              </div>
+              <div id="profileError" class="notice notice-danger" style="display: none"></div>
+              <div id="profileSuccess" class="notice notice-teal" style="display: none"></div>
+              <div style="display: flex; justify-content: flex-end">
+                <button type="submit" class="btn btn-primary">Save Profile Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Account Notifications</h3>
+              <p class="muted" id="profileNotifSummary">Order placed and delivery completion alerts for your account</p>
+            </div>
+            <div class="toolbar-group">
+              <div class="segmented" id="profileNotifSeg">
+                <button type="button" class="seg-btn active" onclick="setProfileNotifFilter('all', this)">All</button>
+                <button type="button" class="seg-btn" onclick="setProfileNotifFilter('orders', this)">Orders &amp; Delivery</button>
+                <button type="button" class="seg-btn" onclick="setProfileNotifFilter('unread', this)">Unread</button>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="markAllProfileNotifsRead()">Mark All Read</button>
+            </div>
+          </div>
+          <div class="panel-body" id="profileNotificationsContainer"></div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           TAB 5: THESIS FLOWCHART & MULTI-ROLE NOTIFICATIONS
+           ================================================================== -->
+      <section id="tab-flowchart" style="display: none">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px">
+          <div>
+            <h1>System Process Flowchart &amp; Notifications</h1>
+            <p class="muted">Pure HTML + CSS + JavaScript synced across devices via Google Sheets DB or offline browser localStorage</p>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" id="flowchartSheetBtn" class="btn btn-outline btn-sm" onclick="openSheetsModal()">
+              Connect Google Sheet
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="resetLocalStorageData()">
+              Reset Local Data
+            </button>
+          </div>
+        </div>
+
+        <div class="split-2">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Thesis Process Flowchart</h3>
+            </div>
+            <div class="panel-body" style="background: var(--surface-muted)">
+              <img src="./images/flow_chart.jpg" alt="Thesis process flowchart" style="width: 100%; border-radius: 8px; border: 1px solid var(--border)" />
+            </div>
+          </div>
+
+          <div>
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Live Flowchart Checklist</h3>
+              </div>
+              <div class="panel-body" id="flowchartTraceContainer"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Notifications (Buyer, Seller &amp; Admin)</h3>
+                <div class="segmented">
+                  <button type="button" class="seg-btn active" onclick="setNotifFilter('all', this)">All</button>
+                  <button type="button" class="seg-btn" onclick="setNotifFilter('buyer', this)">Buyer</button>
+                  <button type="button" class="seg-btn" onclick="setNotifFilter('seller', this)">Seller</button>
+                  <button type="button" class="seg-btn" onclick="setNotifFilter('admin', this)">Admin</button>
+                </div>
+              </div>
+              <div class="panel-body" id="notificationsContainer"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ====================================================================
+         MODAL 1: LOGIN / SIGN UP (Clean Auth — No Demo Account Hints Shown)
+         ==================================================================== -->
+    <div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="panel-header">
+          <div>
+            <h3>Login or Sign Up (Choose User Type)</h3>
+            <p class="muted">Accounts and sessions are stored locally in browser localStorage</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeAuthModal()">Close</button>
+        </div>
+        <div class="panel-body" style="display: grid; gap: 16px">
+          <div id="currentSessionBox"></div>
+          <div id="authGoogleBox"></div>
+
+          <div class="segmented" style="width: fit-content">
+            <button type="button" class="seg-btn active" id="authTabLogin" onclick="setAuthMode('login')">Login</button>
+            <button type="button" class="seg-btn" id="authTabSignup" onclick="setAuthMode('signup')">Sign Up</button>
+          </div>
+
+          <form onsubmit="handleAuthSubmit(event)" style="display: grid; gap: 12px">
+            <div id="signupFields" style="display: none; gap: 12px">
+              <div>
+                <label for="signupRole">User Type / Role</label>
+                <select id="signupRole">
+                  <option value="buyer">Buyer (Requires Admin Approval)</option>
+                  <option value="seller">Seller (Requires Admin Approval)</option>
+                  <option value="admin">Admin / Regulator</option>
+                </select>
+              </div>
+              <div class="form-grid-2">
+                <div>
+                  <label for="signupName">Full Name or Store Name</label>
+                  <input type="text" id="signupName" placeholder="e.g., Juan Dela Cruz" />
+                </div>
+                <div>
+                  <label for="signupPhone">Contact Number</label>
+                  <input type="tel" id="signupPhone" placeholder="+63 917 555 0184" />
+                </div>
+              </div>
+              <div>
+                <label for="signupLocation">City or Fish Port</label>
+                <input type="text" id="signupLocation" value="Metro Manila" />
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div>
+                <label for="authEmail">Email Address</label>
+                <input type="email" id="authEmail" required placeholder="you@example.com" />
+              </div>
+              <div>
+                <label for="authPassword">Password</label>
+                <input type="password" id="authPassword" required placeholder="Enter password" />
+              </div>
+            </div>
+
+            <div id="authError" class="notice notice-danger" style="display: none"></div>
+            <div id="authSuccess" class="notice notice-teal" style="display: none"></div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 8px">
+              <button type="button" class="btn btn-outline" onclick="closeAuthModal()">Cancel</button>
+              <button type="submit" id="authSubmitBtn" class="btn btn-dark">Sign In</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         MODAL 2: PLACE ORDER & PAYMENT CONFIRMATION
+         ==================================================================== -->
+    <div id="orderModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="panel-header">
+          <div>
+            <h3 id="orderModalTitle">Place Fish Order</h3>
+            <p class="muted" id="orderModalSeller"></p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeOrderModal()">Close</button>
+        </div>
+        <div class="panel-body" id="orderModalBody"></div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         MODAL 3: OFFLINE FISH PHOTO INSPECTOR (Pure Browser Canvas Check)
+         ==================================================================== -->
+    <div id="inspectorModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="panel-header">
+          <div>
+            <h3>Fish Photo Color &amp; Freshness Inspector (Offline Browser Check)</h3>
+            <p class="muted">Runs directly in your browser without requiring any server or API key</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closePhotoInspector()">Close</button>
+        </div>
+        <div class="panel-body" style="display: grid; gap: 14px">
+          <input type="file" id="inspectorFileInput" accept="image/*" onchange="runOfflinePhotoInspection(event)" />
+          <div id="inspectorResultBox" class="notice notice-teal" style="display: none"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         MODAL 4: GOOGLE SHEETS MULTI-DEVICE CLOUD DATABASE
+         ==================================================================== -->
+    <div id="sheetsModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="panel-header">
+          <div>
+            <h3>Google Sheets Multi-Device Database</h3>
+            <p class="muted">Sync marketplace users, fish listings, GPS orders, fees, QR payments &amp; alerts across devices</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeSheetsModal()">Close</button>
+        </div>
+        <div class="panel-body" style="display: grid; gap: 16px">
+          <div id="sheetsModalFileNotice" class="notice notice-amber" style="display: none"></div>
+          <div id="sheetsModalGoogleBox"></div>
+          <div id="sheetsConnectedSection" style="display: none; gap: 12px"></div>
+          <div id="sheetsSetupSection" style="display: grid; gap: 14px">
+            <div style="padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-muted); display: grid; gap: 10px">
+              <strong>Option A: Create New Google Sheet Database</strong>
+              <p class="muted" style="margin: 0">Creates a formatted 9-tab Tagumpay FishMart spreadsheet in your Google Drive and populates it after your confirmation.</p>
+              <form onsubmit="requestSheetCreate(event)" style="display: flex; gap: 8px; flex-wrap: wrap">
+                <input type="text" id="newSheetTitleInput" value="Tagumpay FishMart Database" required placeholder="Spreadsheet title" style="flex: 1; min-width: 200px" />
+                <button type="submit" id="createSheetBtn" class="btn btn-dark btn-sm">Create New Sheet</button>
+              </form>
+            </div>
+
+            <div style="padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-muted); display: grid; gap: 10px">
+              <strong>Option B: Connect Existing Google Sheet (URL or ID)</strong>
+              <p class="muted" style="margin: 0">Paste a shared Google Sheets link or Spreadsheet ID to inspect tabs and load live multi-device marketplace records.</p>
+              <form onsubmit="inspectAndConnectSheetLocal(event)" style="display: flex; gap: 8px; flex-wrap: wrap">
+                <input type="text" id="connectSheetUrlInput" required placeholder="https://docs.google.com/spreadsheets/d/... or Spreadsheet ID" style="flex: 1; min-width: 200px" />
+                <button type="submit" id="connectSheetBtn" class="btn btn-primary btn-sm">Connect &amp; Load</button>
+              </form>
+            </div>
+          </div>
+          <div id="sheetsModalError" class="notice notice-danger" style="display: none"></div>
+          <div id="sheetsModalSuccess" class="notice notice-teal" style="display: none"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         MODAL 5: GOOGLE SHEETS WRITE CONFIRMATION DIALOG
+         ==================================================================== -->
+    <div id="sheetConfirmModal" class="modal-backdrop" role="dialog" aria-modal="true" style="z-index: 70">
+      <div class="modal-box" style="max-width: 520px">
+        <div class="panel-header">
+          <div>
+            <h3 id="sheetConfirmTitle">Confirm Google Sheets Change</h3>
+            <p class="muted">Explicit approval required before modifying Google Sheets</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="cancelPendingSheetMutation()">Cancel</button>
+        </div>
+        <div class="panel-body" style="display: grid; gap: 14px">
+          <p id="sheetConfirmDesc" style="margin: 0; font-size: 13px"></p>
+          <div id="sheetConfirmMeta" class="notice notice-amber" style="font-size: 12px"></div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px">
+            <button type="button" class="btn btn-outline" onclick="cancelPendingSheetMutation()">Cancel</button>
+            <button type="button" id="sheetConfirmAcceptBtn" class="btn btn-dark" onclick="confirmPendingSheetMutation()">Confirm &amp; Save to Sheet</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <!-- Pure Vanilla JavaScript File -->
+    <script src="./app.js"></script>
+  </body>
+</html>
