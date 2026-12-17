@@ -4157,7 +4157,7 @@ function renderAuthGoogleBox() {
   }
 }
 */
-
+/*
 function renderSheetBanner() {
   const banner = document.getElementById('sheetSyncBanner');
   if (!banner) return;
@@ -4192,7 +4192,7 @@ function renderSheetBanner() {
       </div>
     </div>`;
 }
-
+*/
 function renderSheetsModal() {
   const fileNotice = document.getElementById('sheetsModalFileNotice');
   const googleBox = document.getElementById('sheetsModalGoogleBox');
