@@ -462,6 +462,7 @@ function updateHeaderUser() {
     const storeMode = sheetConfig ? 'Google Sheet' : 'localStorage';
     badgeBtn.textContent = user ? `Role: ${user.role.toUpperCase()}` : `Guest Visitor (${storeMode})`;
   }
+  /*
   if (topSheetBtn) {
     topSheetBtn.textContent = sheetConfig
       ? (hasPendingSheetChanges ? 'Sync Sheet*' : 'Sheet DB')
@@ -473,6 +474,7 @@ function updateHeaderUser() {
   if (flowSheetBtn) {
     flowSheetBtn.textContent = sheetConfig ? 'Manage Google Sheet DB' : 'Connect Google Sheet';
   }
+  */
 }
 
 /* ---------- 5. AUTHENTICATION (No Demo Account Buttons or Password Hints) ---------- */
