@@ -458,10 +458,12 @@ function updateHeaderUser() {
   const topSheetBtn = document.getElementById('topSheetBtn');
   const flowSheetBtn = document.getElementById('flowchartSheetBtn');
   if (topBtn) topBtn.textContent = user ? user.name : 'Login / Sign Up';
+  /*
   if (badgeBtn) {
     const storeMode = sheetConfig ? 'Google Sheet' : 'localStorage';
     badgeBtn.textContent = user ? `Role: ${user.role.toUpperCase()}` : `Guest Visitor (${storeMode})`;
   }
+  */
   /*
   if (topSheetBtn) {
     topSheetBtn.textContent = sheetConfig
