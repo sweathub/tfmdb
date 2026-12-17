@@ -4118,6 +4118,7 @@ function isBridgeConnectedLocal() {
   return Boolean(sheetConfig && sheetConfig.mode === 'bridge' && sheetConfig.bridgeUrl);
 }
 
+/*
 function renderAuthGoogleBox() {
   const box = document.getElementById('authGoogleBox');
   if (!box) return;
@@ -4155,6 +4156,7 @@ function renderAuthGoogleBox() {
       </div>`;
   }
 }
+*/
 
 function renderSheetBanner() {
   const banner = document.getElementById('sheetSyncBanner');
