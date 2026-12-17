@@ -682,12 +682,13 @@
 
           <form onsubmit="handleAuthSubmit(event)" style="display: grid; gap: 12px">
             <div id="signupFields" style="display: none; gap: 12px">
+              <div id="noAdminNoticeBox" class="notice notice-amber" style="display: none"></div>
               <div>
                 <label for="signupRole">User Type / Role</label>
                 <select id="signupRole">
                   <option value="buyer">Buyer (Requires Admin Approval)</option>
                   <option value="seller">Seller (Requires Admin Approval)</option>
-                  <option value="admin">Admin / Regulator</option>
+                  <option value="admin">Initial Admin / Regulator</option>
                 </select>
               </div>
               <div class="form-grid-2">
@@ -809,6 +810,30 @@
                 <pre id="bridgeCodePre" style="margin: 0; padding: 10px; background: #0f172a; color: #f8fafc; border-radius: 8px; font-size: 11px; overflow-x: auto; max-height: 180px"></pre>
               </div>
             </details>
+          </div>
+
+          <div id="sheetsAdminSetupSection" style="padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-muted); display: grid; gap: 10px">
+            <div>
+              <strong>Admin Account in Google Sheets (<span id="sheetsAdminCount">0</span> Registered)</strong>
+              <p class="muted" style="margin: 4px 0 0">
+                No hardcoded seed admin exists. Either type your Admin row directly inside your Google Sheet <code>Users</code> tab (<code>role = admin</code>, <code>registrationStatus = Approved</code>) and click <strong>Pull Latest Data</strong>, or add one here to save straight into your linked Google Sheet:
+              </p>
+            </div>
+            <div id="sheetsAdminList" class="notice notice-teal" style="display: none"></div>
+            <form onsubmit="handleCreateAdminSheetLocal(event)" style="display: grid; gap: 8px">
+              <div class="form-grid-2">
+                <input type="text" id="sheetAdminName" required placeholder="Admin Full Name (e.g., Ariel Alonzo)" />
+                <input type="email" id="sheetAdminEmail" required placeholder="Active Email (e.g., alalonzo83@gmail.com)" />
+              </div>
+              <div class="form-grid-2">
+                <input type="tel" id="sheetAdminPhone" required placeholder="Contact Number (+63 917 000 0000)" />
+                <input type="password" id="sheetAdminPassword" required minlength="4" placeholder="Admin Password (min 4 chars)" />
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+                <input type="text" id="sheetAdminLocation" value="BFAR / DTI Admin Desk" placeholder="Office / Port Location" style="flex: 1; min-width: 180px" />
+                <button type="submit" id="sheetAdminSubmitBtn" class="btn btn-dark btn-sm">Add Admin &amp; Save to Sheet</button>
+              </div>
+            </form>
           </div>
 
           <details style="border: 1px solid var(--border); border-radius: 10px; background: var(--surface-muted); padding: 10px 14px">

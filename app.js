@@ -4,7 +4,7 @@
    or external server/extensions.
    ========================================================================== */
 
-const STORAGE_KEY = 'tagumpay_fishmart_local_html_v2';
+const STORAGE_KEY = 'tagumpay_fishmart_local_html_v3_clean';
 const DEFAULT_DELIVERY_FEE = 85;
 const DEFAULT_COLD_CHAIN_FEE = 35;
 // Optional: Paste your deployed Google Apps Script Web App URL (.../exec) below
@@ -17,8 +17,8 @@ function makeQrSvgDataUri(label) {
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
-/* ---------- 1. INITIAL SEED DATA (Kept in backend JS; hidden from UI) ---------- */
-function getSeedData() {
+/* ---------- 1. CLEAN EMPTY MARKETPLACE STATE (No Sample/Seed Records) ---------- */
+function getEmptyStateData() {
   return {
     currentUserId: null,
     categories: [
@@ -27,378 +27,54 @@ function getSeedData() {
       'Crustaceans & Shellfish',
       'Specialty Catch',
     ],
-    users: [
-      {
-        id: 'usr_buyer_1',
-        name: 'Maria Santos',
-        email: 'buyer@tagumpayfishmart.ph',
-        phone: '+63 917 555 0184',
-        password: 'password123',
-        role: 'buyer',
-        locationLabel: 'Quezon City, Metro Manila',
-        lat: 14.676,
-        lng: 121.0437,
-        registrationStatus: 'Approved',
-      },
-      {
-        id: 'usr_seller_1',
-        name: 'Navotas Harbor Catch',
-        email: 'seller@tagumpayfishmart.ph',
-        phone: '+63 917 842 1190',
-        password: 'password123',
-        role: 'seller',
-        locationLabel: 'Navotas Fish Port Complex',
-        lat: 14.6476,
-        lng: 120.9462,
-        registrationStatus: 'Approved',
-      },
-      {
-        id: 'usr_seller_2',
-        name: 'Davao Tuna Direct',
-        email: 'tuna@tagumpayfishmart.ph',
-        phone: '+63 918 503 4421',
-        password: 'password123',
-        role: 'seller',
-        locationLabel: 'Toril Fish Port, Davao',
-        lat: 7.0188,
-        lng: 125.4956,
-        registrationStatus: 'Approved',
-      },
-      {
-        id: 'usr_admin_1',
-        name: 'Dir. Mateo Reyes',
-        email: 'admin@tagumpayfishmart.ph',
-        phone: '+63 917 200 8890',
-        password: 'password123',
-        role: 'admin',
-        locationLabel: 'BFAR / DTI Price Desk, Manila',
-        lat: 14.5995,
-        lng: 120.9842,
-        registrationStatus: 'Approved',
-      },
-    ],
-    sellerSettings: {
-      usr_seller_1: {
-        deliveryFee: 85,
-        coldChainFee: 35,
-        paymentGateways: [
-          {
-            id: 'gw_1_gcash',
-            type: 'E-Wallet',
-            providerName: 'GCash',
-            accountName: 'Navotas Harbor Catch',
-            accountNumber: '0917-842-1190',
-            qrCodeUrl: makeQrSvgDataUri('GCASH-NAVOTAS'),
-            instructions: 'Scan the GCash QR code, enter the exact Total Amount, then click Yes — Payment Confirmed.',
-          },
-          {
-            id: 'gw_1_bpi',
-            type: 'Bank',
-            providerName: 'BPI InstaPay',
-            accountName: 'Navotas Harbor Catch Corp.',
-            accountNumber: '3091-4420-88',
-            qrCodeUrl: makeQrSvgDataUri('BPI-INSTAPAY'),
-            instructions: 'Transfer via BPI QR Ph / InstaPay and verify the account name before confirming.',
-          },
-        ],
-      },
-      usr_seller_2: {
-        deliveryFee: 85,
-        coldChainFee: 35,
-        paymentGateways: [
-          {
-            id: 'gw_2_maya',
-            type: 'E-Wallet',
-            providerName: 'Maya Wallet',
-            accountName: 'Davao Tuna Direct',
-            accountNumber: '0918-503-4421',
-            qrCodeUrl: makeQrSvgDataUri('MAYA-DAVAO'),
-            instructions: 'Scan the Maya QR code, send exact amount, and click Yes — Payment Confirmed.',
-          },
-        ],
-      },
-    },
-    priceLimits: [
-      { id: 'lim_bangus', speciesKey: 'bangus', speciesLabel: 'Milkfish (Bangus)', category: 'Freshwater Fish', minPrice: 150, maxPrice: 215 },
-      { id: 'lim_tilapia', speciesKey: 'tilapia', speciesLabel: 'Nile Tilapia', category: 'Freshwater Fish', minPrice: 115, maxPrice: 165 },
-      { id: 'lim_tuna', speciesKey: 'tuna', speciesLabel: 'Yellowfin Tuna', category: 'Marine Fish', minPrice: 320, maxPrice: 460 },
-      { id: 'lim_lapulapu', speciesKey: 'lapulapu', speciesLabel: 'Coral Grouper (Lapu-Lapu)', category: 'Specialty Catch', minPrice: 480, maxPrice: 680 },
-      { id: 'lim_prawns', speciesKey: 'prawns', speciesLabel: 'Black Tiger Prawns & Crabs', category: 'Crustaceans & Shellfish', minPrice: 420, maxPrice: 620 },
-      { id: 'lim_galunggong', speciesKey: 'galunggong', speciesLabel: 'Round Scad (Galunggong)', category: 'Marine Fish', minPrice: 140, maxPrice: 200 },
-    ],
-    listings: [
-      {
-        id: 'lst_1',
-        sellerId: 'usr_seller_1',
-        sellerName: 'Navotas Harbor Catch',
-        sellerLocation: 'Navotas Fish Port Complex',
-        sellerLat: 14.6476,
-        sellerLng: 120.9462,
-        title: 'Dagupan Silver Milkfish (Bangus) — Morning Catch',
-        speciesKey: 'bangus',
-        category: 'Freshwater Fish',
-        pricePerKg: 195,
-        stockKg: 85,
-        freshnessGrade: 'Grade A (Prime)',
-        photoUrl: './images/bangus.jpg',
-        description: 'Whole unsplit Dagupan milkfish packed in food-grade flake ice immediately after landing.',
-        active: true,
-      },
-      {
-        id: 'lst_2',
-        sellerId: 'usr_seller_1',
-        sellerName: 'Navotas Harbor Catch',
-        sellerLocation: 'Navotas Fish Port Complex',
-        sellerLat: 14.6476,
-        sellerLng: 120.9462,
-        title: 'Fresh Taal & Laguna Nile Tilapia',
-        speciesKey: 'tilapia',
-        category: 'Freshwater Fish',
-        pricePerKg: 145,
-        stockKg: 120,
-        freshnessGrade: 'Grade A (Prime)',
-        photoUrl: './images/tilapia.jpg',
-        description: 'Live-harvested freshwater Nile tilapia chilled on clean crushed ice.',
-        active: true,
-      },
-      {
-        id: 'lst_3',
-        sellerId: 'usr_seller_2',
-        sellerName: 'Davao Tuna Direct',
-        sellerLocation: 'Toril Fish Port, Davao',
-        sellerLat: 7.0188,
-        sellerLng: 125.4956,
-        title: 'Sashimi-Grade Yellowfin Tuna Loin & Steaks',
-        speciesKey: 'tuna',
-        category: 'Marine Fish',
-        pricePerKg: 420,
-        stockKg: 42,
-        freshnessGrade: 'Grade A (Prime)',
-        photoUrl: './images/tuna.jpg',
-        description: 'Handline-caught yellowfin tuna center loin trimmed and vacuum-chilled at 0–2°C.',
-        active: true,
-      },
-      {
-        id: 'lst_4',
-        sellerId: 'usr_seller_1',
-        sellerName: 'Navotas Harbor Catch',
-        sellerLocation: 'Navotas Fish Port Complex',
-        sellerLat: 14.6476,
-        sellerLng: 120.9462,
-        title: 'Whole Red Coral Grouper (Lapu-Lapu)',
-        speciesKey: 'lapulapu',
-        category: 'Specialty Catch',
-        pricePerKg: 640,
-        stockKg: 24,
-        freshnessGrade: 'Grade A (Prime)',
-        photoUrl: './images/lapulapu.jpg',
-        description: 'Wild-caught Palawan coral grouper landed via cold-chain vessel at Navotas Pier 2.',
-        active: true,
-      },
-      {
-        id: 'lst_5',
-        sellerId: 'usr_seller_1',
-        sellerName: 'Navotas Harbor Catch',
-        sellerLocation: 'Navotas Fish Port Complex',
-        sellerLat: 14.6476,
-        sellerLng: 120.9462,
-        title: 'Black Tiger Prawns & Blue Crabs Combo',
-        speciesKey: 'prawns',
-        category: 'Crustaceans & Shellfish',
-        pricePerKg: 580,
-        stockKg: 35,
-        freshnessGrade: 'Grade A (Prime)',
-        photoUrl: './images/prawns.jpg',
-        description: 'Jumbo coastal black tiger prawns paired with heavy-clawed blue swimming crabs.',
-        active: true,
-      },
-      {
-        id: 'lst_6',
-        sellerId: 'usr_seller_2',
-        sellerName: 'Davao Tuna Direct',
-        sellerLocation: 'Toril Fish Port, Davao',
-        sellerLat: 7.0188,
-        sellerLng: 125.4956,
-        title: 'Round Scad (Galunggong) — Commercial Crate Lot',
-        speciesKey: 'galunggong',
-        category: 'Marine Fish',
-        pricePerKg: 215,
-        stockKg: 150,
-        freshnessGrade: 'Grade B (Standard)',
-        photoUrl: './images/hero.jpg',
-        description: 'Bulk marine round scad catch currently under price ceiling review.',
-        active: true,
-      },
-    ],
-    orders: [
-      {
-        id: 'ORD-2026-1041',
-        listingId: 'lst_1',
-        fishTitle: 'Dagupan Silver Milkfish (Bangus) — Morning Catch',
-        speciesKey: 'bangus',
-        sellerId: 'usr_seller_1',
-        sellerName: 'Navotas Harbor Catch',
-        buyerId: 'usr_buyer_1',
-        buyerName: 'Maria Santos',
-        buyerPhone: '+63 917 555 0184',
-        quantityKg: 5,
-        unitPrice: 195,
-        deliveryFee: 85,
-        coldChainFee: 35,
-        totalAmount: 1095,
-        paymentMethod: 'Online Payment (E-Wallet / Bank)',
-        paymentGatewayName: 'GCash (E-Wallet)',
-        paymentStatus: 'Confirmed',
-        orderStatus: 'In Transit',
-        deliveryAddress: '48 Katipunan Ave, Quezon City',
-        originLabel: 'Navotas Fish Port Complex',
-        originLat: 14.6476,
-        originLng: 120.9462,
-        currentLat: 14.6618,
-        currentLng: 120.9949,
-        destLat: 14.676,
-        destLng: 121.0437,
-        progressPct: 50,
-        checkpoints: [
-          { label: 'Port Ice Packing', lat: 14.6476, lng: 120.9462, timestamp: new Date().toISOString(), note: 'Packed with flake ice.' },
-          { label: 'C-3 Cold-Chain Hub', lat: 14.6618, lng: 120.9949, timestamp: new Date().toISOString(), note: 'Courier GPS ping verified.' },
-        ],
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'ORD-2026-1042',
-        listingId: 'lst_3',
-        fishTitle: 'Sashimi-Grade Yellowfin Tuna Loin & Steaks',
-        speciesKey: 'tuna',
-        sellerId: 'usr_seller_2',
-        sellerName: 'Davao Tuna Direct',
-        buyerId: 'usr_buyer_1',
-        buyerName: 'Maria Santos',
-        buyerPhone: '+63 917 555 0184',
-        quantityKg: 3,
-        unitPrice: 420,
-        deliveryFee: 85,
-        coldChainFee: 35,
-        totalAmount: 1380,
-        paymentMethod: 'Cash on Delivery (COD)',
-        paymentStatus: 'Pending',
-        orderStatus: 'Pending Payment',
-        deliveryAddress: '48 Katipunan Ave, Quezon City',
-        originLabel: 'Toril Fish Port, Davao',
-        originLat: 14.5547,
-        originLng: 121.0244,
-        currentLat: 14.5547,
-        currentLng: 121.0244,
-        destLat: 14.676,
-        destLng: 121.0437,
-        progressPct: 10,
-        checkpoints: [
-          { label: 'Order Placed · GPS Initialized', lat: 14.5547, lng: 121.0244, timestamp: new Date().toISOString(), note: 'COD verification queued before dispatch.' },
-        ],
-        createdAt: new Date().toISOString(),
-      },
-    ],
-    transactions: [
-      {
-        id: 'TXN-9001',
-        orderId: 'ORD-2026-1041',
-        fishTitle: 'Dagupan Silver Milkfish (Bangus) — Morning Catch',
-        quantityKg: 5,
-        totalAmount: 1095,
-        paymentMethod: 'Online Payment (E-Wallet / Bank)',
-        paymentStatus: 'Confirmed',
-        locationLabel: 'Navotas Port -> Quezon City',
-        coordinates: '14.6618° N, 120.9949° E',
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: 'TXN-9002',
-        orderId: 'ORD-2026-1042',
-        fishTitle: 'Sashimi-Grade Yellowfin Tuna Loin & Steaks',
-        quantityKg: 3,
-        totalAmount: 1380,
-        paymentMethod: 'Cash on Delivery (COD)',
-        paymentStatus: 'Pending',
-        locationLabel: 'Toril Fish Port, Davao -> Quezon City',
-        coordinates: '14.5547° N, 121.0244° E',
-        timestamp: new Date().toISOString(),
-      },
-    ],
-    notifications: [
-      {
-        id: 'ntf_1',
-        targetRole: 'buyer',
-        targetUserId: 'usr_buyer_1',
-        title: 'Order ORD-2026-1041 In Transit',
-        message: 'Navotas Harbor Catch dispatched 5 kg Bangus. GPS transit active.',
-        createdAt: new Date().toISOString(),
-        read: false,
-      },
-      {
-        id: 'ntf_2',
-        targetRole: 'admin',
-        title: 'Price Ceiling Alert: Round Scad (Galunggong)',
-        message: 'Davao Tuna Direct listed Galunggong at ₱215/kg (Cap: ₱200/kg).',
-        createdAt: new Date().toISOString(),
-        read: false,
-      },
-    ],
-    violations: [
-      {
-        id: 'VIO-301',
-        sellerId: 'usr_seller_2',
-        sellerName: 'Davao Tuna Direct',
-        listingId: 'lst_6',
-        listingTitle: 'Round Scad (Galunggong) — Commercial Crate Lot',
-        type: 'Price Ceiling Exceeded',
-        severity: 'High',
-        details: 'Listed at ₱215/kg against regulated ceiling of ₱200/kg.',
-        status: 'Open',
-      },
-    ],
+    users: [],
+    sellerSettings: {},
+    priceLimits: [],
+    listings: [],
+    orders: [],
+    transactions: [],
+    notifications: [],
+    violations: [],
   };
 }
 
 /* ---------- 2. LOCALSTORAGE HELPERS ---------- */
 function loadState() {
   try {
-    const raw =
-      localStorage.getItem(STORAGE_KEY) ||
-      localStorage.getItem('dagatmart_local_html_v1');
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const empty = getEmptyStateData();
     if (!raw) {
-      const seed = getSeedData();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
-      return seed;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(empty));
+      return empty;
     }
     const parsed = JSON.parse(raw);
-    const seed = getSeedData();
-    if (!parsed || typeof parsed !== 'object') return seed;
-    const rawOrders = Array.isArray(parsed.orders) ? parsed.orders : seed.orders;
+    if (!parsed || typeof parsed !== 'object') return empty;
+    const rawOrders = Array.isArray(parsed.orders) ? parsed.orders : [];
     return {
-      ...seed,
+      ...empty,
       ...parsed,
-      categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : seed.categories,
-      priceLimits: Array.isArray(parsed.priceLimits) && parsed.priceLimits.length ? parsed.priceLimits : seed.priceLimits,
-      listings: Array.isArray(parsed.listings) ? parsed.listings : seed.listings,
+      categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : empty.categories,
+      priceLimits: Array.isArray(parsed.priceLimits) ? parsed.priceLimits : [],
+      listings: Array.isArray(parsed.listings) ? parsed.listings : [],
       orders: rawOrders.map((o) => ({
         ...o,
         checkpoints: Array.isArray(o.checkpoints) ? o.checkpoints : [],
       })),
-      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : seed.transactions,
-      notifications: (Array.isArray(parsed.notifications) ? parsed.notifications : seed.notifications).map((n) => ({
+      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+      notifications: (Array.isArray(parsed.notifications) ? parsed.notifications : []).map((n) => ({
         ...n,
         read: Boolean(n.read),
       })),
-      violations: Array.isArray(parsed.violations) ? parsed.violations : seed.violations,
-      sellerSettings: { ...seed.sellerSettings, ...(parsed.sellerSettings || {}) },
-      users: (Array.isArray(parsed.users) && parsed.users.length ? parsed.users : seed.users).map((u) => ({
+      violations: Array.isArray(parsed.violations) ? parsed.violations : [],
+      sellerSettings: { ...(parsed.sellerSettings || {}) },
+      users: (Array.isArray(parsed.users) ? parsed.users : []).map((u) => ({
         ...u,
         phone: u.phone || '',
         registrationStatus: u.registrationStatus || 'Approved',
       })),
     };
   } catch (e) {
-    return getSeedData();
+    return getEmptyStateData();
   }
 }
 
@@ -800,10 +476,35 @@ function updateHeaderUser() {
 }
 
 /* ---------- 5. AUTHENTICATION (No Demo Account Buttons or Password Hints) ---------- */
+function syncSignupRoleOptionsLocal() {
+  const roleSel = document.getElementById('signupRole');
+  const noticeBox = document.getElementById('noAdminNoticeBox');
+  const hasAdmin = state.users.some((u) => u.role === 'admin');
+  if (noticeBox) {
+    if (!hasAdmin) {
+      noticeBox.innerHTML = '<strong>No Admin Account Yet:</strong> You can register the initial <strong>Admin</strong> below, or type your Admin row directly in your linked Google Sheet <code>Users</code> tab and click <strong>Pull Latest</strong>.';
+      noticeBox.style.display = 'block';
+    } else {
+      noticeBox.style.display = 'none';
+    }
+  }
+  if (roleSel) {
+    const adminOpt = Array.from(roleSel.options).find((o) => o.value === 'admin');
+    if (adminOpt) {
+      adminOpt.disabled = hasAdmin;
+      adminOpt.hidden = hasAdmin;
+    }
+    if (hasAdmin && roleSel.value === 'admin') {
+      roleSel.value = 'buyer';
+    }
+  }
+}
+
 function openAuthModal() {
   document.getElementById('authModal').classList.add('open');
   document.getElementById('authError').style.display = 'none';
   document.getElementById('authSuccess').style.display = 'none';
+  syncSignupRoleOptionsLocal();
   const user = getCurrentUser();
   const box = document.getElementById('currentSessionBox');
   if (user) {
@@ -832,6 +533,7 @@ function setAuthMode(mode) {
   document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'Sign In' : 'Create Account';
   document.getElementById('authError').style.display = 'none';
   document.getElementById('authSuccess').style.display = 'none';
+  syncSignupRoleOptionsLocal();
 }
 
 function logoutToGuest() {
@@ -941,6 +643,13 @@ async function handleAuthSubmit(e) {
         return;
       }
 
+      const hasExistingAdmin = state.users.some((u) => u.role === 'admin');
+      if (role === 'admin' && hasExistingAdmin) {
+        errEl.textContent = 'An Admin account already exists. Additional Admins can be added directly in the Google Sheet Users tab or via Google Sheets Setup.';
+        errEl.style.display = 'block';
+        return;
+      }
+
       const requiresApproval = role === 'buyer' || role === 'seller';
       const newUser = {
         id: 'usr_' + Date.now(),
@@ -1025,7 +734,9 @@ function renderMarketplace() {
 
   const grid = document.getElementById('catalogGrid');
   if (filtered.length === 0) {
-    grid.innerHTML = `<div class="panel panel-body">No fish listings matched your search.</div>`;
+    grid.innerHTML = activeListings.length === 0
+      ? `<div class="panel panel-body">No fish catch listings posted yet. Connect your Google Sheet database or sign in as an Admin-approved Seller to post live catch.</div>`
+      : `<div class="panel panel-body">No fish listings matched your search.</div>`;
     return;
   }
 
@@ -2024,7 +1735,11 @@ function handleCreateOrUpdateListing(e) {
   const lim = state.priceLimits.find((l) => l.speciesKey === speciesKey);
 
   const user = getCurrentUser();
-  const seller = user && user.role === 'seller' ? user : state.users.find((u) => u.role === 'seller') || state.users[0];
+  const seller = (user && user.role === 'seller' ? user : state.users.find((u) => u.role === 'seller')) || user;
+  if (!seller) {
+    showToast('Please sign in with an Admin-approved Seller account first.');
+    return;
+  }
 
   const newListing = {
     id: 'lst_' + Date.now(),
@@ -2075,7 +1790,12 @@ function handleCreateOrUpdateListing(e) {
 function handleSaveSellerFees(e) {
   e.preventDefault();
   const user = getCurrentUser();
-  const sellerId = user && user.role === 'seller' ? user.id : 'usr_seller_1';
+  const firstSeller = state.users.find((u) => u.role === 'seller');
+  const sellerId = user && user.role === 'seller' ? user.id : (firstSeller ? firstSeller.id : '');
+  if (!sellerId) {
+    showToast('Sign in as an approved Seller to update fee settings.');
+    return;
+  }
   const existing = getSellerConfig(sellerId);
   state.sellerSettings[sellerId] = {
     ...existing,
@@ -2102,7 +1822,12 @@ function handleGatewayQrUpload(e) {
 function handleAddPaymentGateway(e) {
   e.preventDefault();
   const user = getCurrentUser();
-  const sellerId = user && user.role === 'seller' ? user.id : 'usr_seller_1';
+  const firstSeller = state.users.find((u) => u.role === 'seller');
+  const sellerId = user && user.role === 'seller' ? user.id : (firstSeller ? firstSeller.id : '');
+  if (!sellerId) {
+    showToast('Sign in as an approved Seller to add payment channels.');
+    return;
+  }
   const existing = getSellerConfig(sellerId);
   const providerName = document.getElementById('gwProvider').value.trim();
   const newGw = {
@@ -2132,7 +1857,9 @@ function handleAddPaymentGateway(e) {
 
 function removePaymentGateway(gwId) {
   const user = getCurrentUser();
-  const sellerId = user && user.role === 'seller' ? user.id : 'usr_seller_1';
+  const firstSeller = state.users.find((u) => u.role === 'seller');
+  const sellerId = user && user.role === 'seller' ? user.id : (firstSeller ? firstSeller.id : '');
+  if (!sellerId) return;
   const existing = getSellerConfig(sellerId);
   state.sellerSettings[sellerId] = {
     ...existing,
@@ -2211,16 +1938,20 @@ function deleteSellerOrder(orderId) {
 function renderSellerHub() {
   const speciesSel = document.getElementById('sellerSpecies');
   const prevSpecies = speciesSel.value;
-  speciesSel.innerHTML = state.priceLimits
-    .map((l) => `<option value="${escapeHtml(l.speciesKey)}">${escapeHtml(l.speciesLabel)}</option>`)
-    .join('');
-  if (prevSpecies && state.priceLimits.some((l) => l.speciesKey === prevSpecies)) {
+  speciesSel.innerHTML =
+    state.priceLimits.length === 0
+      ? '<option value="general">General Fresh Catch (Unregulated)</option>'
+      : state.priceLimits
+          .map((l) => `<option value="${escapeHtml(l.speciesKey)}">${escapeHtml(l.speciesLabel)}</option>`)
+          .join('');
+  if (prevSpecies && (prevSpecies === 'general' || state.priceLimits.some((l) => l.speciesKey === prevSpecies))) {
     speciesSel.value = prevSpecies;
   }
   updateSellerComplianceHint();
 
   const user = getCurrentUser();
-  const activeSellerId = user && user.role === 'seller' ? user.id : 'usr_seller_1';
+  const firstSeller = state.users.find((u) => u.role === 'seller');
+  const activeSellerId = user && user.role === 'seller' ? user.id : (firstSeller ? firstSeller.id : '');
   const sellerCfg = getSellerConfig(activeSellerId);
   document.getElementById('sellerDeliveryFeeInput').value = sellerCfg.deliveryFee;
   document.getElementById('sellerColdChainFeeInput').value = sellerCfg.coldChainFee;
@@ -2581,19 +2312,47 @@ function renderAdmin() {
           )
           .join('');
 
-  // 7-day Trends Chart
-  document.getElementById('adminTrendsChart').innerHTML = `
-    <svg viewBox="0 0 500 175" style="width:100%; height:180px; background:#f8fafc; border:1px solid var(--border); border-radius:8px">
-      <line x1="40" y1="68" x2="470" y2="68" stroke="#dc2626" stroke-dasharray="5 4" stroke-width="1.5" />
-      <text x="465" y="62" fill="#dc2626" font-size="10" text-anchor="end">Galunggong Cap (₱200)</text>
-      <polyline fill="none" stroke="#0f766e" stroke-width="2.5" points="45,105 115,98 185,90 255,94 325,86 395,82 465,84" />
-      <polyline fill="none" stroke="#ea580c" stroke-width="2.5" points="45,120 115,108 185,95 255,80 325,65 395,52 465,44" />
-      <text x="45" y="162" fill="#64748b" font-size="10">Day 1</text>
-      <text x="255" y="162" fill="#64748b" font-size="10">Day 4</text>
-      <text x="455" y="162" fill="#64748b" font-size="10" text-anchor="end">Today</text>
-    </svg>
-    <div class="muted" style="margin-top:8px">Teal: Bangus Avg (₱195/kg) · Orange: Galunggong Avg (₱215/kg)</div>
-  `;
+  // Live Listed Price vs Regulated Ceiling Chart (Derived from real records)
+  const liveRows = state.priceLimits.map((lim) => {
+    const matches = state.listings.filter((l) => l.active && l.speciesKey === lim.speciesKey);
+    const avgListed = matches.length
+      ? Math.round(matches.reduce((sum, l) => sum + Number(l.pricePerKg || 0), 0) / matches.length)
+      : 0;
+    return {
+      label: lim.speciesLabel.split(' ')[0],
+      maxCap: Number(lim.maxPrice || lim.maxPricePerKg || 200),
+      avgListed,
+    };
+  });
+  const trendsContainer = document.getElementById('adminTrendsChart');
+  if (liveRows.length === 0) {
+    trendsContainer.innerHTML = '<p class="muted">No regulated species caps or live listings yet. Add species price limits below to compare market prices.</p>';
+  } else {
+    const maxP = Math.max(100, ...liveRows.map((r) => Math.max(r.maxCap, r.avgListed)));
+    const tw = Math.max(480, 36 + liveRows.length * 76);
+    trendsContainer.innerHTML = `
+      <div style="overflow-x:auto">
+        <svg viewBox="0 0 ${tw} 180" style="width:100%; min-width:${tw}px; height:180px; background:#f8fafc; border:1px solid var(--border); border-radius:8px">
+          ${liveRows
+            .map((r, idx) => {
+              const gx = 30 + idx * 76;
+              const capH = Math.round((r.maxCap / maxP) * 110);
+              const capY = 142 - capH;
+              const avgH = Math.round((r.avgListed / maxP) * 110);
+              const avgY = 142 - avgH;
+              const over = r.avgListed > r.maxCap;
+              return `
+                <rect x="${gx}" y="${capY}" width="22" height="${capH}" rx="3" fill="#94a3b8" />
+                <text x="${gx + 11}" y="${capY - 4}" font-size="9" text-anchor="middle" fill="#475569">₱${r.maxCap}</text>
+                <rect x="${gx + 25}" y="${avgY}" width="22" height="${Math.max(2, avgH)}" rx="3" fill="${r.avgListed === 0 ? '#cbd5e1' : over ? '#dc2626' : '#0f766e'}" />
+                <text x="${gx + 36}" y="${avgY - 4}" font-size="9" font-weight="700" text-anchor="middle" fill="${over ? '#b91c1c' : '#0f766e'}">${r.avgListed > 0 ? '₱' + r.avgListed : '--'}</text>
+                <text x="${gx + 23}" y="162" font-size="10" text-anchor="middle" fill="#475569">${escapeHtml(r.label)}</text>`;
+            })
+            .join('')}
+        </svg>
+      </div>
+      <div class="muted" style="margin-top:8px">Gray: Regulated Max Cap · Teal: Avg Listed (Compliant) · Red: Over Cap</div>`;
+  }
 
   // Sales Volume by Species Bar Chart
   const speciesTotals = state.priceLimits.map((lim) => {
@@ -2860,12 +2619,12 @@ function renderFlowchart() {
 }
 
 function resetLocalStorageData() {
-  state = getSeedData();
+  state = getEmptyStateData();
   resetTransientUiState();
   saveState();
   syncNavVisibility();
   renderAll();
-  showToast('Local storage marketplace data restored.');
+  showToast('Local storage cleared to a clean empty database.');
 }
 
 /* ---------- 12. OFFLINE FISH PHOTO INSPECTOR & CSV HELPER ---------- */
@@ -3169,6 +2928,39 @@ const TABS = [
   'SellerSettings',
 ];
 
+const TAB_HEADERS = {
+  Users: ['id', 'name', 'email', 'phone', 'password', 'role', 'locationLabel', 'lat', 'lng', 'verified', 'registrationStatus', 'suspended', 'createdAt'],
+  Categories: ['category'],
+  PriceLimits: ['id', 'speciesKey', 'speciesLabel', 'category', 'minPricePerKg', 'maxPricePerKg', 'updatedBy', 'updatedAt'],
+  Listings: ['id', 'sellerId', 'sellerName', 'sellerLocation', 'sellerLat', 'sellerLng', 'title', 'speciesKey', 'category', 'pricePerKg', 'stockKg', 'freshnessGrade', 'harvestTime', 'photoUrl', 'description', 'active', 'flaggedReason', 'createdAt'],
+  Orders: ['id', 'listingId', 'fishTitle', 'speciesKey', 'sellerId', 'sellerName', 'buyerId', 'buyerName', 'buyerPhone', 'quantityKg', 'unitPrice', 'subtotal', 'deliveryFee', 'coldChainFee', 'totalAmount', 'paymentMethod', 'paymentGatewayName', 'paymentStatus', 'orderStatus', 'deliveryAddress', 'originLabel', 'originLat', 'originLng', 'currentLat', 'currentLng', 'destLat', 'destLng', 'progressPct', 'checkpointsJson', 'createdAt', 'updatedAt'],
+  Transactions: ['id', 'orderId', 'fishTitle', 'quantityKg', 'totalAmount', 'paymentMethod', 'paymentStatus', 'locationLabel', 'coordinates', 'timestamp'],
+  Notifications: ['id', 'targetRole', 'targetUserId', 'title', 'message', 'category', 'read', 'createdAt'],
+  Violations: ['id', 'sellerId', 'sellerName', 'listingId', 'listingTitle', 'type', 'severity', 'details', 'status', 'actionTaken', 'createdAt'],
+  SellerSettings: ['sellerId', 'deliveryFee', 'coldChainFee', 'paymentGatewaysJson'],
+};
+
+function ensureStructure_(ss) {
+  TABS.forEach((name) => {
+    let sheet = ss.getSheetByName(name);
+    if (!sheet) {
+      sheet = ss.insertSheet(name);
+    }
+    if (sheet.getLastRow() === 0 && TAB_HEADERS[name]) {
+      const headers = TAB_HEADERS[name];
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      if (name === 'Categories') {
+        sheet.getRange(2, 1, 4, 1).setValues([
+          ['Freshwater Fish'],
+          ['Marine Fish'],
+          ['Crustaceans & Shellfish'],
+          ['Specialty Catch'],
+        ]);
+      }
+    }
+  });
+}
+
 function jsonOut(payload) {
   return ContentService.createTextOutput(JSON.stringify(payload))
     .setMimeType(ContentService.MimeType.JSON);
@@ -3177,6 +2969,7 @@ function jsonOut(payload) {
 function doGet() {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    ensureStructure_(ss);
     const valueRanges = TABS.map((name) => {
       const sheet = ss.getSheetByName(name);
       if (!sheet || sheet.getLastRow() === 0) {
@@ -3902,7 +3695,7 @@ async function readMarketplaceFromSheetLocal(spreadsheetId, preserveUserId) {
       metadata,
       hasExistingData: false,
       missingTabs: [...SHEET_TABS],
-      hydratedState: { ...getSeedData(), currentUserId: preserveUserId || null },
+      hydratedState: { ...getEmptyStateData(), currentUserId: preserveUserId || null },
     };
   }
 
@@ -3924,40 +3717,65 @@ async function readMarketplaceFromSheetLocal(spreadsheetId, preserveUserId) {
 }
 
 function hydrateStateFromRowsMapLocal(metadata, missingTabs, rowsByTab, preserveUserId) {
-  const usersObjs = sheetRowsToObjects(rowsByTab.get('Users'));
+  const rawUsersObjs = sheetRowsToObjects(rowsByTab.get('Users')).filter(
+    (r) => String(r.email || '').trim() || String(r.name || '').trim()
+  );
+  const listingsObjs = sheetRowsToObjects(rowsByTab.get('Listings')).filter(
+    (r) => String(r.title || '').trim() || String(r.id || '').trim()
+  );
+  const ordersObjs = sheetRowsToObjects(rowsByTab.get('Orders')).filter(
+    (r) => String(r.id || '').trim() || String(r.fishTitle || '').trim()
+  );
+  const priceLimitsObjs = sheetRowsToObjects(rowsByTab.get('PriceLimits')).filter(
+    (r) => String(r.speciesLabel || '').trim() || String(r.speciesKey || '').trim()
+  );
+  const violationsObjs = sheetRowsToObjects(rowsByTab.get('Violations')).filter(
+    (r) => String(r.id || '').trim() || String(r.details || '').trim()
+  );
+
   const hasExistingData =
-    usersObjs.length > 0 ||
-    sheetRowsToObjects(rowsByTab.get('Listings')).length > 0 ||
-    sheetRowsToObjects(rowsByTab.get('Orders')).length > 0;
+    rawUsersObjs.length > 0 ||
+    listingsObjs.length > 0 ||
+    ordersObjs.length > 0 ||
+    priceLimitsObjs.length > 0 ||
+    violationsObjs.length > 0;
 
   if (!hasExistingData) {
     return {
       metadata,
       hasExistingData: false,
       missingTabs,
-      hydratedState: { ...getSeedData(), currentUserId: preserveUserId || null },
+      hydratedState: { ...getEmptyStateData(), currentUserId: preserveUserId || null },
     };
   }
 
-  const seed = getSeedData();
-  const users = usersObjs.map((r) => ({
-    id: String(r.id || ''),
-    name: String(r.name || ''),
-    email: String(r.email || ''),
-    phone: String(r.phone || ''),
-    password: String(r.password || ''),
-    role: r.role === 'seller' || r.role === 'admin' ? r.role : 'buyer',
-    locationLabel: String(r.locationLabel || 'Metro Manila'),
-    lat: parseSheetNum(r.lat, 14.5995),
-    lng: parseSheetNum(r.lng, 120.9842),
-    verified: parseSheetBool(r.verified, true),
-    registrationStatus:
-      r.registrationStatus === 'Pending' || r.registrationStatus === 'Rejected'
-        ? r.registrationStatus
-        : 'Approved',
-    suspended: parseSheetBool(r.suspended, false),
-    createdAt: String(r.createdAt || new Date().toISOString()),
-  }));
+  const emptyBase = getEmptyStateData();
+  const users = rawUsersObjs.map((r, idx) => {
+    const email = String(r.email || '').trim();
+    const rawRole = String(r.role || '').trim().toLowerCase();
+    const role = rawRole === 'admin' ? 'admin' : rawRole === 'seller' ? 'seller' : 'buyer';
+    const rawStatus = String(r.registrationStatus || '').trim().toLowerCase();
+    const registrationStatus =
+      rawStatus === 'pending' ? 'Pending' : rawStatus === 'rejected' ? 'Rejected' : 'Approved';
+    const fallbackId = `usr_sheet_${idx + 1}_${
+      email.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 24) || 'account'
+    }`;
+    return {
+      id: String(r.id || '').trim() || fallbackId,
+      name: String(r.name || '').trim() || (email ? email.split('@')[0] : `User ${idx + 1}`),
+      email,
+      phone: String(r.phone || '').trim(),
+      password: String(r.password || ''),
+      role,
+      locationLabel: String(r.locationLabel || '').trim() || 'Metro Manila',
+      lat: parseSheetNum(r.lat, 14.5995),
+      lng: parseSheetNum(r.lng, 120.9842),
+      verified: parseSheetBool(r.verified, registrationStatus === 'Approved'),
+      registrationStatus,
+      suspended: parseSheetBool(r.suspended, false),
+      createdAt: String(r.createdAt || '').trim() || new Date().toISOString(),
+    };
+  });
 
   const categories = sheetRowsToObjects(rowsByTab.get('Categories'))
     .map((r) => String(r.category || '').trim())
@@ -4106,15 +3924,15 @@ function hydrateStateFromRowsMapLocal(metadata, missingTabs, rowsByTab, preserve
     missingTabs,
     hydratedState: {
       currentUserId: stillSignedIn,
-      categories: categories.length ? categories : seed.categories,
-      users: users.length ? users : seed.users,
-      priceLimits: priceLimits.length ? priceLimits : seed.priceLimits,
+      categories: categories.length ? categories : emptyBase.categories,
+      users,
+      priceLimits,
       listings,
       orders,
       transactions,
       notifications,
       violations,
-      sellerSettings: Object.keys(sellerSettings).length ? sellerSettings : seed.sellerSettings,
+      sellerSettings,
     },
   };
 }
@@ -4381,6 +4199,8 @@ function renderSheetsModal() {
   const bridgeInputEl = document.getElementById('bridgeUrlInput');
   const bridgeCodePreEl = document.getElementById('bridgeCodePre');
   const connectBridgeBtn = document.getElementById('connectBridgeBtn');
+  const adminCountEl = document.getElementById('sheetsAdminCount');
+  const adminListEl = document.getElementById('sheetsAdminList');
 
   if (bridgeCodePreEl && !bridgeCodePreEl.textContent) {
     bridgeCodePreEl.textContent = APPS_SCRIPT_BRIDGE_CODE;
@@ -4389,6 +4209,17 @@ function renderSheetsModal() {
     bridgeInputEl.value = sheetConfig.bridgeUrl;
   }
   if (connectBridgeBtn) connectBridgeBtn.disabled = sheetSyncBusy;
+
+  const admins = state.users.filter((u) => u.role === 'admin');
+  if (adminCountEl) adminCountEl.textContent = String(admins.length);
+  if (adminListEl) {
+    if (admins.length > 0) {
+      adminListEl.innerHTML = '<strong>Registered Admins:</strong> ' + admins.map((a) => escapeHtml(`${a.name} (${a.email})`)).join(', ');
+      adminListEl.style.display = 'block';
+    } else {
+      adminListEl.style.display = 'none';
+    }
+  }
 
   if (!googleBox || !connectedSec || !setupSec) return;
 
@@ -4467,6 +4298,118 @@ function copyAppsScriptCodeLocal() {
       .catch(() => showSheetsModalError('Could not copy automatically. Select the code inside the black box and press Ctrl+C.'));
   } else {
     showSheetsModalError('Clipboard unavailable. Select the code inside the black box and press Ctrl+C.');
+  }
+}
+
+async function handleCreateAdminSheetLocal(e) {
+  e.preventDefault();
+  clearSheetsModalMessages();
+  const name = (document.getElementById('sheetAdminName').value || '').trim();
+  const email = (document.getElementById('sheetAdminEmail').value || '').trim();
+  const phone = (document.getElementById('sheetAdminPhone').value || '').trim();
+  const password = document.getElementById('sheetAdminPassword').value || '';
+  const locationLabel = (document.getElementById('sheetAdminLocation').value || '').trim() || 'Admin Regulator Desk';
+  const btn = document.getElementById('sheetAdminSubmitBtn');
+
+  if (!name || password.length < 4) {
+    showSheetsModalError('Enter Admin name and password (at least 4 characters).');
+    return;
+  }
+  const dummyCheck = validateEmailNotDummyLocal(email);
+  if (!dummyCheck.ok) {
+    showSheetsModalError(dummyCheck.reason || 'Dummy or inactive emails are not allowed for Admin accounts.');
+    return;
+  }
+  if (!isValidContactNumber(phone)) {
+    showSheetsModalError('Please enter a valid contact number (7 to 15 digits).');
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Verifying & Saving Admin...';
+  }
+  try {
+    const mxCheck = await verifyActiveEmailLocal(email);
+    if (!mxCheck.ok) {
+      showSheetsModalError(mxCheck.reason || 'Admin email domain is not active or cannot receive emails.');
+      return;
+    }
+
+    if (isBridgeConnectedLocal()) {
+      await pullLatestFromSheetLocal(true);
+    }
+
+    if (state.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
+      showSheetsModalError('This email address is already registered in the Users table.');
+      return;
+    }
+
+    const newAdmin = {
+      id: 'usr_admin_' + Date.now(),
+      name,
+      email,
+      phone,
+      password,
+      role: 'admin',
+      locationLabel,
+      lat: 14.5995,
+      lng: 120.9842,
+      verified: true,
+      registrationStatus: 'Approved',
+      createdAt: new Date().toISOString(),
+    };
+
+    isApplyingRemoteState = true;
+    state.users.push(newAdmin);
+    if (!state.currentUserId) state.currentUserId = newAdmin.id;
+    saveState();
+    isApplyingRemoteState = false;
+
+    document.getElementById('sheetAdminName').value = '';
+    document.getElementById('sheetAdminEmail').value = '';
+    document.getElementById('sheetAdminPhone').value = '';
+    document.getElementById('sheetAdminPassword').value = '';
+
+    if (isBridgeConnectedLocal()) {
+      const meta = await writeMarketplaceToBridgeLocal(sheetConfig.bridgeUrl, state);
+      hasPendingSheetChanges = false;
+      saveSheetConfigLocal({
+        mode: 'bridge',
+        bridgeUrl: sheetConfig.bridgeUrl,
+        spreadsheetId: meta.spreadsheetId,
+        spreadsheetTitle: meta.title,
+        spreadsheetUrl: meta.spreadsheetUrl,
+        lastSyncedAt: new Date().toISOString(),
+      });
+      showSheetsModalSuccess(`Admin ${name} (${email}) saved directly into "${meta.title}" Google Sheet!`);
+      showToast(`Admin ${name} saved to Google Sheet.`);
+    } else if (googleAccessToken && sheetConfig && sheetConfig.spreadsheetId && sheetConfig.spreadsheetId !== 'bridge') {
+      const meta = await writeMarketplaceToSheetLocal(sheetConfig.spreadsheetId, state);
+      hasPendingSheetChanges = false;
+      saveSheetConfigLocal({
+        mode: 'oauth',
+        spreadsheetId: meta.spreadsheetId,
+        spreadsheetTitle: meta.title,
+        spreadsheetUrl: meta.spreadsheetUrl,
+        lastSyncedAt: new Date().toISOString(),
+      });
+      showSheetsModalSuccess(`Admin ${name} (${email}) saved into "${meta.title}" Users tab.`);
+      showToast(`Admin ${name} saved to Google Sheet.`);
+    } else {
+      showSheetsModalSuccess(`Admin ${name} (${email}) created locally and ready to sign in.`);
+      showToast(`Admin account created for ${name}.`);
+    }
+    syncNavVisibility();
+    renderAll();
+    renderSheetsModal();
+  } catch (err) {
+    showSheetsModalError(err && err.message ? err.message : 'Failed to create Admin account.');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Add Admin & Save to Sheet';
+    }
   }
 }
 
@@ -4597,12 +4540,12 @@ async function confirmPendingSheetMutation() {
       const targetBridge = mut.bridgeUrl || (sheetConfig && sheetConfig.bridgeUrl);
       const targetId = mut.spreadsheetId || (sheetConfig && sheetConfig.spreadsheetId);
       if (!useBridge && !targetId) throw new Error('No spreadsheet ID selected.');
-      const freshSeed = getSeedData();
+      const cleanState = getEmptyStateData();
       const meta = useBridge
-        ? await writeMarketplaceToBridgeLocal(targetBridge, freshSeed)
-        : await writeMarketplaceToSheetLocal(targetId, freshSeed);
+        ? await writeMarketplaceToBridgeLocal(targetBridge, cleanState)
+        : await writeMarketplaceToSheetLocal(targetId, cleanState);
       isApplyingRemoteState = true;
-      state = freshSeed;
+      state = cleanState;
       resetTransientUiState();
       saveState();
       isApplyingRemoteState = false;
@@ -4617,7 +4560,7 @@ async function confirmPendingSheetMutation() {
       });
       syncNavVisibility();
       renderAll();
-      const msg = `Reset "${meta.title}" to fresh starter records.`;
+      const msg = `Cleared "${meta.title}" to a clean empty database.`;
       showSheetsModalSuccess(msg);
       showToast(msg);
     }
@@ -4776,8 +4719,8 @@ function requestSheetReset() {
     mode: bridgeActive ? 'bridge' : 'oauth',
     bridgeUrl: bridgeActive ? sheetConfig.bridgeUrl : undefined,
     spreadsheetId: sheetConfig.spreadsheetId,
-    title: 'Confirm Resetting Google Sheet Data',
-    desc: 'Warning: This overwrites all 9 tabs in the connected Google Sheet with fresh starter records.',
+    title: 'Confirm Clearing Google Sheet to Empty Database',
+    desc: 'Warning: This clears all 9 tabs in the connected Google Sheet back to an empty clean database (keeping headers and categories only).',
     metaHtml: `<strong>Spreadsheet:</strong> ${escapeHtml(sheetConfig.spreadsheetTitle)}`,
   });
 }
