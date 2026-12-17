@@ -4123,7 +4123,7 @@ function renderAuthGoogleBox() {
   if (!box) return;
   if (isBridgeConnectedLocal()) {
     box.innerHTML = `
-      <div class="notice notice-teal" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
+      <div class="notice notice-teal" style="display:none; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
         <div>
           <strong>Zero-Login Google Sheet Active:</strong> ${escapeHtml(sheetConfig.spreadsheetTitle)}<br/>
           <span class="muted">Multi-device auto-sync is ON — no Google sign-in required.</span>
