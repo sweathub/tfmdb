@@ -4117,7 +4117,7 @@ function closeSheetsModal() {
 function isBridgeConnectedLocal() {
   return Boolean(sheetConfig && sheetConfig.mode === 'bridge' && sheetConfig.bridgeUrl);
 }
-/*
+
 function renderAuthGoogleBox() {
   const box = document.getElementById('authGoogleBox');
   if (!box) return;
@@ -4129,7 +4129,7 @@ function renderAuthGoogleBox() {
           <span class="muted">Multi-device auto-sync is ON — no Google sign-in required.</span>
         </div>
         <button type="button" class="btn btn-outline btn-sm" onclick="closeAuthModal(); openSheetsModal();">Manage Sheet DB</button>
-      </div>` ; */
+      </div>` ;
   } else if (googleAccessToken && googleUserProfile) {
     box.innerHTML = `
       <div class="notice notice-teal" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
